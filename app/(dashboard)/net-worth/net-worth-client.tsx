@@ -160,7 +160,7 @@ export function NetWorthClient() {
 						</CardContent>
 					</Card>
 				) : (
-					<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 						{accounts.items.map((a) => (
 							<Card key={a.id}>
 								<CardContent className="flex items-start justify-between gap-2 pt-6">
@@ -227,7 +227,7 @@ export function NetWorthClient() {
 						</CardContent>
 					</Card>
 				) : (
-					<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 						{goals.items.map((g) => {
 							const pct = g.target > 0 ? (g.current / g.target) * 100 : 0;
 							const done = g.current >= g.target;

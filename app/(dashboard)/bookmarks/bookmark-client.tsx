@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useResource } from "@/lib/hooks/use-resource";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -164,7 +164,7 @@ export function BookmarkClient() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((bm) => (
             <Card key={bm.id} className="flex flex-col transition-colors hover:bg-accent/40">
               <CardHeader className="flex flex-row items-start justify-between space-y-0">
@@ -173,10 +173,14 @@ export function BookmarkClient() {
                   <CardDescription className="truncate">{bm.url}</CardDescription>
                 </div>
                 <div className="flex shrink-0 gap-1">
-                  <a href={bm.url} target="_blank" rel="noopener noreferrer">
-                    <Button variant="ghost" size="icon" aria-label="Open">
-                      <ExternalLink className="h-4 w-4" />
-                    </Button>
+                  <a
+                    href={bm.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Open"
+                    className={buttonVariants({ variant: "ghost", size: "icon" })}
+                  >
+                    <ExternalLink className="h-4 w-4" />
                   </a>
                   <Button
                     variant="ghost"

@@ -188,6 +188,13 @@
     [role="button"]:has(> svg:only-child) {
       min-width: 44px;
   }
+    /* Native checkboxes/radios are drawn 16px by their utility classes;
+       bump the hit box so list selection and setting toggles are tappable. */
+    input[type="checkbox"],
+    input[type="radio"] {
+      min-width: 24px;
+      min-height: 24px;
+  }
   }
 
   /* Hide horizontal page-level scrollbar that shows up because of iOS

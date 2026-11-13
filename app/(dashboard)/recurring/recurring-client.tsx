@@ -148,12 +148,13 @@ export function RecurringClient() {
 						an expense (or income) automatically. Amounts in {currency}.
 					</p>
 				</div>
-				<div className="flex gap-2">
+				<div className="flex flex-col gap-2 sm:flex-row">
 					<Button
 						variant="outline"
 						size="sm"
 						onClick={postDue}
 						disabled={posting}
+						className="w-full sm:w-auto"
 					>
 						<RefreshCw className="mr-2 h-4 w-4" /> Post due now
 					</Button>
@@ -163,6 +164,7 @@ export function RecurringClient() {
 							setEdit(null);
 							setOpen(true);
 						}}
+						className="w-full sm:w-auto"
 					>
 						<Plus className="mr-2 h-4 w-4" /> Add recurring
 					</Button>
@@ -190,7 +192,7 @@ export function RecurringClient() {
 					</CardContent>
 				</Card>
 			) : (
-				<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 					{items.map((r) => (
 						<Card key={r.id}>
 							<CardContent className="flex items-start justify-between gap-2 pt-6">

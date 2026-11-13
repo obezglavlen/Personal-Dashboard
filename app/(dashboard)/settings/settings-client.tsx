@@ -204,7 +204,7 @@ export function SettingsClient() {
 				</p>
 			</div>
 
-			<div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
+			<div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
 				<Card>
 					<CardHeader>
 						<CardTitle className="flex items-center gap-2">

@@ -737,7 +737,7 @@ function DiffTool() {
 			title="Text diff"
 			description="Compare two blocks of text line by line."
 		>
-			<div className="grid gap-4 sm:grid-cols-2">
+			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 				<div className="space-y-2">
 					<Label htmlFor="diff-left">Original</Label>
 					<Textarea
