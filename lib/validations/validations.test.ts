@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { accountSchema } from "./account";
 import { expenseSchema } from "./expense";
 import { telegramChatIdSchema } from "./settings";
 import { subscriptionSchema } from "./subscription";
@@ -17,6 +18,31 @@ describe("expenseSchema", () => {
 		expect(expenseSchema.safeParse({ name: "", amount: 1 }).success).toBe(
 			false,
 		);
+	});
+
+	it("accepts optional description and account link", () => {
+		const r = expenseSchema.parse({
+			name: "Lunch",
+			amount: 12,
+			description: "Team meal",
+			accountId: "acc-1",
+		});
+		expect(r.description).toBe("Team meal");
+		expect(r.accountId).toBe("acc-1");
+		expect(
+			expenseSchema.safeParse({ name: "x", amount: 1, accountId: null }).success,
+		).toBe(true);
+	});
+});
+
+describe("accountSchema", () => {
+	it("accepts the optional default flag", () => {
+		const r = accountSchema.parse({
+			name: "Checking",
+			balance: 10,
+			isDefault: true,
+		});
+		expect(r.isDefault).toBe(true);
 	});
 });
 

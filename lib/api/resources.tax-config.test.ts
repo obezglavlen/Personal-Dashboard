@@ -1,21 +1,38 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { route } from "./handler";
 
-const mocks = vi.hoisted(() => ({
-	taxConfigFindFirst: vi.fn(),
-	incomeCreate: vi.fn(),
-	incomeUpdate: vi.fn(),
-	taxRecordCreate: vi.fn(),
-	taxRecordUpdate: vi.fn(),
-}));
+const mocks = vi.hoisted(() => {
+	const taxConfigFindFirst = vi.fn();
+	const incomeCreate = vi.fn();
+	const incomeUpdate = vi.fn();
+	const incomeFindFirst = vi.fn();
+	const taxRecordCreate = vi.fn();
+	const taxRecordUpdate = vi.fn();
+	const financialAccountFindFirst = vi.fn();
+	const prisma = {
+		taxConfig: { findFirst: taxConfigFindFirst },
+		income: {
+			create: incomeCreate,
+			update: incomeUpdate,
+			findFirst: incomeFindFirst,
+		},
+		taxRecord: { create: taxRecordCreate, update: taxRecordUpdate },
+		financialAccount: { findFirst: financialAccountFindFirst },
+		$transaction: vi.fn(),
+	};
+	return {
+		prisma,
+		taxConfigFindFirst,
+		incomeCreate,
+		incomeUpdate,
+		incomeFindFirst,
+		taxRecordCreate,
+		taxRecordUpdate,
+		financialAccountFindFirst,
+	};
+});
 
-vi.mock("@/lib/db", () => ({
-	prisma: {
-		taxConfig: { findFirst: mocks.taxConfigFindFirst },
-		income: { create: mocks.incomeCreate, update: mocks.incomeUpdate },
-		taxRecord: { create: mocks.taxRecordCreate, update: mocks.taxRecordUpdate },
-	},
-}));
+vi.mock("@/lib/db", () => ({ prisma: mocks.prisma }));
 vi.mock("./session", () => ({ requireUserId: vi.fn(async () => "user-a") }));
 
 import { incomeHandlers, taxRecordHandlers } from "./resources";
@@ -50,6 +67,16 @@ const context = { params: Promise.resolve({ id: "row-1" }) };
 beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.taxConfigFindFirst.mockResolvedValue(null);
+	mocks.financialAccountFindFirst.mockResolvedValue(null);
+	mocks.incomeFindFirst.mockResolvedValue({
+		accountId: null,
+		accountAmount: null,
+		amount: null,
+		currency: "USD",
+	});
+	mocks.prisma.$transaction.mockImplementation(
+		async (fn: (tx: typeof mocks.prisma) => unknown) => fn(mocks.prisma),
+	);
 	mocks.incomeCreate.mockResolvedValue(row);
 	mocks.taxRecordCreate.mockResolvedValue(row);
 	mocks.incomeUpdate.mockResolvedValue(row);

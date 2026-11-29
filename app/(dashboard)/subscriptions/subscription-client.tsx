@@ -4,6 +4,7 @@ import { Plus, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { apiPost } from "@/lib/api-client";
+import { AccountSelect } from "@/components/shared/account-select";
 import { CardActions } from "@/components/shared/card-actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,6 +43,7 @@ export type Subscription = {
 	tags: string[];
 	currency: string;
 	autoExpense: boolean;
+	accountId: string | null;
 	createdAt: string;
 };
 
@@ -53,6 +55,7 @@ type Form = {
 	tags: string[];
 	currency: string;
 	autoExpense: boolean;
+	accountId: string | null;
 };
 
 const EMPTY: Form = {
@@ -63,6 +66,7 @@ const EMPTY: Form = {
 	tags: [],
 	currency: "USD",
 	autoExpense: false,
+	accountId: null,
 };
 
 type SortKey = "cost-desc" | "cost-asc" | "name-asc" | "date-desc";
@@ -144,6 +148,7 @@ export function SubscriptionClient() {
 			tags: s.tags,
 			currency: s.currency,
 			autoExpense: s.autoExpense,
+			accountId: s.accountId,
 		});
 		setOpen(true);
 	}
@@ -187,7 +192,11 @@ export function SubscriptionClient() {
 
 	async function onSubmit(e: React.FormEvent) {
 		e.preventDefault();
-		const body = { ...form, price: Number(form.price) };
+		const body = {
+			...form,
+			price: Number(form.price),
+			accountId: form.accountId,
+		};
 		try {
 			if (editId) await update(editId, body);
 			else await create(body);
@@ -376,6 +385,18 @@ export function SubscriptionClient() {
 									suggestions={tagSuggestions}
 									placeholder="e.g. entertainment"
 								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="sub-account">Account (optional)</Label>
+								<AccountSelect
+									id="sub-account"
+									value={form.accountId}
+									onChange={(accountId) => setForm({ ...form, accountId })}
+									allowDefault={!editId}
+								/>
+								<p className="text-xs text-muted-foreground">
+									Used when auto-posting renewals.
+								</p>
 							</div>
 							<DialogFooter>
 								<DialogClose asChild>

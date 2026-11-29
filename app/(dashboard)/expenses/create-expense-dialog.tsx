@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { AccountSelect } from "@/components/shared/account-select";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -22,6 +23,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { TagInput } from "@/components/ui/tag-input";
+import { Textarea } from "@/components/ui/textarea";
 import { apiPatch, apiPost } from "@/lib/api-client";
 import { CURRENCIES, currencyLabel } from "@/lib/currencies";
 import { useCurrency } from "@/lib/hooks/use-currency";
@@ -29,6 +31,8 @@ import { useCurrency } from "@/lib/hooks/use-currency";
 export type Expense = {
 	id: string;
 	name: string;
+	description: string | null;
+	accountId: string | null;
 	amount: number;
 	currency: string;
 	date: string;
@@ -66,6 +70,8 @@ export function CreateExpenseDialog({
 			const r = mode.record;
 			return {
 				name: r.name,
+				description: r.description ?? "",
+				accountId: r.accountId,
 				amount: String(r.amount),
 				currency: r.currency,
 				// Use the UTC calendar day as stored, matching the table display.
@@ -75,6 +81,8 @@ export function CreateExpenseDialog({
 		}
 		return {
 			name: "",
+			description: "",
+			accountId: null as string | null,
 			amount: "",
 			currency: globalCurrency,
 			date: toDateInput(new Date()),
@@ -84,6 +92,8 @@ export function CreateExpenseDialog({
 	}, [mode]);
 
 	const [name, setName] = useState(initial.name);
+	const [description, setDescription] = useState(initial.description);
+	const [accountId, setAccountId] = useState<string | null>(initial.accountId);
 	const [amount, setAmount] = useState(initial.amount);
 	const [currency, setCurrency] = useState(initial.currency);
 	const [date, setDate] = useState(initial.date);
@@ -92,6 +102,8 @@ export function CreateExpenseDialog({
 	useEffect(() => {
 		if (!open) return;
 		setName(initial.name);
+		setDescription(initial.description);
+		setAccountId(initial.accountId);
 		setAmount(initial.amount);
 		setCurrency(mode.kind === "edit" ? initial.currency : globalCurrency);
 		setDate(initial.date);
@@ -102,6 +114,8 @@ export function CreateExpenseDialog({
 		e.preventDefault();
 		const body = {
 			name,
+			description: description || null,
+			accountId,
 			amount: amount !== "" ? Number(amount) : 0,
 			currency,
 			// Store the picked calendar day at UTC midnight so the day the user
@@ -162,6 +176,16 @@ export function CreateExpenseDialog({
 						/>
 					</div>
 
+					<div className="space-y-2">
+						<Label htmlFor="exp-desc">Description (optional)</Label>
+						<Textarea
+							id="exp-desc"
+							rows={2}
+							value={description}
+							onChange={(e) => setDescription(e.target.value)}
+						/>
+					</div>
+
 					<div className="grid grid-cols-3 gap-4">
 						<div className="col-span-2 space-y-2">
 							<Label htmlFor="exp-amount">Amount</Label>
@@ -201,6 +225,21 @@ export function CreateExpenseDialog({
 							value={date}
 							onChange={(e) => setDate(e.target.value)}
 						/>
+					</div>
+
+					<div className="space-y-2">
+						<Label htmlFor="exp-account">Account</Label>
+						<AccountSelect
+							id="exp-account"
+							value={accountId}
+							onChange={setAccountId}
+							allowDefault={mode.kind === "create"}
+						/>
+						<p className="text-xs text-muted-foreground">
+							{mode.kind === "create"
+								? "Leave on Default to use your default account."
+								: "No account leaves this record unlinked."}
+						</p>
 					</div>
 
 					<div className="space-y-2">

@@ -13,6 +13,8 @@ export const recurringSchema = z.object({
 	currency: z.string().length(3).optional(),
 	tags: z.array(z.string().min(1).max(40)).max(20).optional(),
 	autoPost: z.boolean().optional(),
+	// Omitted/null = the user's default account at posting time.
+	accountId: z.string().min(1).optional().nullable(),
 });
 
 export type RecurringInput = z.infer<typeof recurringSchema>;

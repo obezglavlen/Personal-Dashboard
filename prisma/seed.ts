@@ -104,7 +104,7 @@ async function main() {
   if (accountCount === 0) {
     await prisma.financialAccount.createMany({
       data: [
-        { userId: user.id, name: "Main Checking", type: "checking",   balance: 8200,  currency: "USD" },
+        { userId: user.id, name: "Main Checking", type: "checking",   balance: 8200,  currency: "USD", isDefault: true },
         { userId: user.id, name: "Savings",       type: "savings",    balance: 16500, currency: "USD" },
         { userId: user.id, name: "Credit Card",   type: "credit",     balance: -1400, currency: "USD" },
         { userId: user.id, name: "Brokerage",     type: "investment", balance: 4200,  currency: "USD" },

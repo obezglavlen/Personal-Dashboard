@@ -113,14 +113,28 @@ async function handler(req: Request): Promise<Response> {
 		return { ...rest, dueDate: dueDate ? new Date(dueDate) : null, userId };
 	});
 	const subscriptions = build("subscriptions", subscriptionSchema, (i) => {
-		const { startDate, ...rest } = i as { startDate?: string };
+		// Financial accounts are not part of the backup, so account links are
+		// dropped rather than pointing at an unrelated local account.
+		const { startDate, accountId: _accountId, ...rest } = i as {
+			startDate?: string;
+			accountId?: string | null;
+		};
 		return { ...rest, startDate: toDate(startDate), userId };
 	});
 	const expenses = build("expenses", expenseSchema, (i) => {
-		const { date, tags, currency, ...rest } = i as {
+		const {
+			date,
+			tags,
+			currency,
+			accountId: _accountId,
+			accountAmount: _accountAmount,
+			...rest
+		} = i as {
 			date?: string;
 			tags?: string[];
 			currency?: string;
+			accountId?: string | null;
+			accountAmount?: number | null;
 		};
 		return {
 			...rest,
@@ -178,9 +192,16 @@ async function handler(req: Request): Promise<Response> {
 			},
 		},
 		(i) => {
-			const { date, ...rest } = i as {
+			const {
+				date,
+				accountId: _accountId,
+				accountAmount: _accountAmount,
+				...rest
+			} = i as {
 				date?: string;
 				taxConfigId?: string | null;
+				accountId?: string | null;
+				accountAmount?: number | null;
 			};
 			return {
 				...rest,

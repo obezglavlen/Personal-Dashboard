@@ -180,12 +180,17 @@ model Subscription {
   // the most recent renewal date already posted, so posting stays idempotent.
   autoExpense  Boolean   @default(false)
   lastPostedAt DateTime?
+  // Account debited by auto-posted renewals; null falls back to the user's
+  // default FinancialAccount at posting time.
+  accountId String?
+  account   FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([period])
+  @@index([accountId])
 }
 
 model TaxConfig {
@@ -233,29 +238,43 @@ model Income {
   amount      Decimal?   @db.Decimal(10, 2)
   currency    String     @default("USD")
   description String?
+  // Linked account plus the amount actually applied in that account's currency
+  // (converted at save time). Null accountAmount means no balance impact yet.
+  accountId     String?
+  accountAmount Decimal? @db.Decimal(14, 2)
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   taxConfig   TaxConfig? @relation(fields: [taxConfigId], references: [id], onDelete: SetNull)
+  account     FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([date])
+  @@index([accountId])
 }
 
 model Expense {
-  id        String   @id @default(cuid())
-  userId    String
-  name      String
-  amount    Decimal  @db.Decimal(10, 2)
-  currency  String   @default("USD")
-  date      DateTime
-  tags      String[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  amount      Decimal  @db.Decimal(10, 2)
+  currency    String   @default("USD")
+  date        DateTime
+  tags        String[]
+  // Linked account plus the amount actually applied in that account's currency
+  // (converted at save time). Both stay null for records created before the
+  // link existed — edits never backfill a default.
+  accountId     String?
+  accountAmount Decimal? @db.Decimal(14, 2)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account     FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([userId, date])
+  @@index([accountId])
 }
 
 model Budget {
@@ -282,9 +301,17 @@ model FinancialAccount {
   // Balance may be negative for liabilities (loans, credit cards).
   balance   Decimal  @db.Decimal(14, 2)
   currency  String   @default("USD")
+  // At most one per user (enforced in the account handlers). New expenses and
+  // income without an explicit account fall back to this one.
+  isDefault Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  expenses              Expense[]
+  incomes               Income[]
+  subscriptions         Subscription[]
+  recurringTransactions RecurringTransaction[]
 
   @@index([userId])
 }
@@ -320,12 +347,17 @@ model RecurringTransaction {
   tags         String[]
   autoPost     Boolean   @default(false)
   lastPostedAt DateTime?
+  // Account debited (expense) or credited (income) by auto-posted rows; null
+  // falls back to the user's default FinancialAccount at posting time.
+  accountId    String?
+  account      FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([type])
+  @@index([accountId])
 }
 
 // A daily snapshot of a user's net worth, stored as balances grouped by

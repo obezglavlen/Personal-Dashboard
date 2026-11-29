@@ -37,6 +37,7 @@ type Account = {
 	type: string;
 	balance: number;
 	currency: string;
+	isDefault: boolean;
 };
 type Goal = {
 	id: string;
@@ -168,6 +169,11 @@ export function NetWorthClient() {
 										<div className="flex items-center gap-2">
 											<Wallet className="h-4 w-4 shrink-0 text-muted-foreground" />
 											<p className="truncate text-sm font-semibold">{a.name}</p>
+											{a.isDefault && (
+												<span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">
+													Default
+												</span>
+											)}
 										</div>
 										<p className="mt-1 text-xs capitalize text-muted-foreground">
 											{a.type}
@@ -316,6 +322,7 @@ function AccountDialog({
 	const [type, setType] = useState("cash");
 	const [balance, setBalance] = useState("");
 	const [currency, setCurrency] = useState(globalCurrency);
+	const [isDefault, setIsDefault] = useState(false);
 
 	useEffect(() => {
 		if (!open) return;
@@ -323,11 +330,18 @@ function AccountDialog({
 		setType(edit?.type ?? "cash");
 		setBalance(edit ? String(edit.balance) : "");
 		setCurrency(edit?.currency ?? globalCurrency);
+		setIsDefault(edit?.isDefault ?? false);
 	}, [open, edit, globalCurrency]);
 
 	async function submit(e: React.FormEvent) {
 		e.preventDefault();
-		const body = { name, type, balance: balance === "" ? 0 : Number(balance), currency };
+		const body = {
+			name,
+			type,
+			balance: balance === "" ? 0 : Number(balance),
+			currency,
+			isDefault,
+		};
 		try {
 			if (edit) await apiPatch(`/api/accounts/${edit.id}`, body);
 			else await apiPost("/api/accounts", body);
@@ -401,6 +415,24 @@ function AccountDialog({
 							onChange={(e) => setBalance(e.target.value)}
 							placeholder="Negative for loans / credit"
 						/>
+					</div>
+					<div className="space-y-1">
+						<label
+							htmlFor="acct-default"
+							className="flex items-center gap-2 text-sm"
+						>
+							<input
+								id="acct-default"
+								type="checkbox"
+								className="h-4 w-4 rounded border-input accent-primary"
+								checked={isDefault}
+								onChange={(e) => setIsDefault(e.target.checked)}
+							/>
+							Default account
+						</label>
+						<p className="text-xs text-muted-foreground">
+							Used when an expense or income has no account selected.
+						</p>
 					</div>
 					<DialogFooter>
 						<DialogClose asChild>

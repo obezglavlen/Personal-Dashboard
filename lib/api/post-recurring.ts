@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { autoPostDueDates, type Period } from "@/lib/recurring-dates";
+import { resolvePostingCharge, roundLedgerAmount } from "./ledger";
 
 /**
  * Post rows for any recurring transactions that have come due since they were
@@ -33,6 +34,27 @@ export async function postDueRecurring(
 			where: { id: r.id },
 			data: { lastPostedAt: due[due.length - 1] },
 		});
+		const charge = await resolvePostingCharge(
+			r.userId,
+			r.accountId,
+			Number(r.amount),
+			r.currency,
+		);
+		const total = charge
+			? roundLedgerAmount(charge.accountAmount * due.length)
+			: 0;
+		const balance =
+			charge && total
+				? [
+						prisma.financialAccount.update({
+							where: { id: charge.accountId },
+							data:
+								r.type === "expense"
+									? { balance: { decrement: total } }
+									: { balance: { increment: total } },
+						}),
+					]
+				: [];
 
 		if (r.type === "expense") {
 			await prisma.$transaction([
@@ -44,9 +66,12 @@ export async function postDueRecurring(
 						currency: r.currency,
 						date: d,
 						tags: Array.from(new Set([...r.tags, "recurring"])),
+						accountId: charge?.accountId ?? null,
+						accountAmount: charge?.accountAmount ?? null,
 					})),
 				}),
 				advance,
+				...balance,
 			]);
 		} else {
 			await prisma.$transaction([
@@ -57,9 +82,12 @@ export async function postDueRecurring(
 						currency: r.currency,
 						date: d,
 						description: r.name,
+						accountId: charge?.accountId ?? null,
+						accountAmount: charge?.accountAmount ?? null,
 					})),
 				}),
 				advance,
+				...balance,
 			]);
 		}
 		posted += due.length;

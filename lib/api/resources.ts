@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { accountSchema } from "@/lib/validations/account";
 import { bookmarkSchema } from "@/lib/validations/bookmark";
@@ -15,7 +16,6 @@ import {
 	buildAccountData,
 	buildBudgetData,
 	buildCalendarEventData,
-	buildExpenseData,
 	buildGoalData,
 	buildRecurringData,
 	buildSubscriptionData,
@@ -23,6 +23,14 @@ import {
 } from "./build-data";
 import { crudHandlers } from "./crud";
 import { ApiError } from "./errors";
+import { parseBody } from "./json";
+import {
+	createLedgerEntry,
+	deleteLedgerEntry,
+	updateLedgerEntry,
+} from "./ledger";
+import { requireUserId } from "./session";
+import { syncTags } from "./tags";
 
 /**
  * Resource definitions: a single source of truth for each model's CRUD
@@ -51,6 +59,7 @@ export const serializeSubscription = (s: Row) => ({
 	tags: s.tags,
 	currency: s.currency,
 	autoExpense: s.autoExpense,
+	accountId: s.accountId,
 	lastPostedAt: s.lastPostedAt ? iso(s.lastPostedAt) : null,
 	createdAt: iso(s.createdAt),
 	updatedAt: iso(s.updatedAt),
@@ -89,6 +98,8 @@ export const serializeIncome = (r: Row) => ({
 	date: iso(r.date),
 	amount: numOrNull(r.amount),
 	description: r.description,
+	accountId: r.accountId,
+	accountAmount: numOrNull(r.accountAmount),
 	createdAt: iso(r.createdAt),
 	updatedAt: iso(r.updatedAt),
 });
@@ -97,10 +108,13 @@ export const serializeExpense = (e: Row) => ({
 	id: e.id,
 	userId: e.userId,
 	name: e.name,
+	description: e.description,
 	amount: num(e.amount),
 	currency: e.currency,
 	date: iso(e.date),
 	tags: e.tags,
+	accountId: e.accountId,
+	accountAmount: numOrNull(e.accountAmount),
 	createdAt: iso(e.createdAt),
 	updatedAt: iso(e.updatedAt),
 });
@@ -134,19 +148,37 @@ export const taskHandlers = crudHandlers({
 	}),
 });
 
+async function assertOwnedAccount(
+	accountId: string | null | undefined,
+	userId: string,
+) {
+	if (accountId == null) return;
+	const account = await prisma.financialAccount.findFirst({
+		where: { id: accountId, userId },
+		select: { id: true },
+	});
+	if (!account) throw new ApiError(404, "Account not found");
+}
+
 export const subscriptionHandlers = crudHandlers({
 	delegate: prisma.subscription,
 	createSchema: subscriptionSchema,
 	updateSchema: subscriptionSchema.partial(),
 	orderBy: [{ createdAt: "desc" }],
 	serialize: serializeSubscription,
-	toCreateData: buildSubscriptionData,
-	toUpdateData: ({ startDate, ...rest }) => ({
-		...rest,
-		...(startDate !== undefined && {
-			startDate: startDate ? new Date(startDate) : new Date(),
-		}),
-	}),
+	toCreateData: async (input, userId) => {
+		await assertOwnedAccount(input.accountId, userId);
+		return buildSubscriptionData(input, userId);
+	},
+	toUpdateData: async ({ startDate, ...rest }, userId) => {
+		await assertOwnedAccount(rest.accountId, userId);
+		return {
+			...rest,
+			...(startDate !== undefined && {
+				startDate: startDate ? new Date(startDate) : new Date(),
+			}),
+		};
+	},
 	tagsOf: (i) => i.tags,
 });
 
@@ -197,29 +229,41 @@ export const taxRecordHandlers = crudHandlers({
 	},
 });
 
-export const incomeHandlers = crudHandlers({
+type ItemContext = { params: Promise<{ id: string }> };
+
+const incomeBase = crudHandlers({
 	delegate: prisma.income,
 	createSchema: incomeSchema,
 	updateSchema: incomeSchema.partial(),
 	orderBy: [{ date: "desc" }, { createdAt: "desc" }],
 	include: { taxConfig: true },
 	serialize: serializeIncome,
-	toCreateData: async ({ date, ...rest }, userId) => {
-		await assertOwnedTaxConfig(rest.taxConfigId, userId);
-		return {
-			...rest,
-			date: date ? new Date(date) : new Date(),
-			userId,
-		};
-	},
-	toUpdateData: async ({ date, ...rest }, userId) => {
-		await assertOwnedTaxConfig(rest.taxConfigId, userId);
-		return {
-			...rest,
-			...(date !== undefined && { date: date ? new Date(date) : new Date() }),
-		};
-	},
 });
+
+export const incomeHandlers = {
+	list: incomeBase.list,
+	create: async (req: Request) => {
+		const userId = await requireUserId();
+		const input = await parseBody(req, incomeSchema);
+		await assertOwnedTaxConfig(input.taxConfigId, userId);
+		const row = await createLedgerEntry("income", userId, input);
+		return NextResponse.json(serializeIncome(row), { status: 201 });
+	},
+	update: async (req: Request, ctx: ItemContext) => {
+		const userId = await requireUserId();
+		const { id } = await ctx.params;
+		const input = await parseBody(req, incomeSchema.partial());
+		await assertOwnedTaxConfig(input.taxConfigId, userId);
+		const row = await updateLedgerEntry("income", userId, id, input);
+		return NextResponse.json(serializeIncome(row));
+	},
+	remove: async (_req: Request, ctx: ItemContext) => {
+		const userId = await requireUserId();
+		const { id } = await ctx.params;
+		await deleteLedgerEntry("income", userId, id);
+		return NextResponse.json({ success: true });
+	},
+};
 
 export const serializeBudget = (b: Row) => ({
 	id: b.id,
@@ -240,6 +284,7 @@ export const serializeAccount = (a: Row) => ({
 	type: a.type,
 	balance: num(a.balance),
 	currency: a.currency,
+	isDefault: a.isDefault,
 	createdAt: iso(a.createdAt),
 	updatedAt: iso(a.updatedAt),
 });
@@ -255,13 +300,27 @@ export const serializeGoal = (g: Row) => ({
 	updatedAt: iso(g.updatedAt),
 });
 
+async function clearOtherDefaults(userId: string) {
+	await prisma.financialAccount.updateMany({
+		where: { userId, isDefault: true },
+		data: { isDefault: false },
+	});
+}
+
 export const accountHandlers = crudHandlers({
 	delegate: prisma.financialAccount,
 	createSchema: accountSchema,
 	updateSchema: accountSchema.partial(),
 	orderBy: [{ createdAt: "desc" }],
 	serialize: serializeAccount,
-	toCreateData: buildAccountData,
+	toCreateData: async (input, userId) => {
+		if (input.isDefault) await clearOtherDefaults(userId);
+		return buildAccountData(input, userId);
+	},
+	toUpdateData: async (input, userId) => {
+		if (input.isDefault) await clearOtherDefaults(userId);
+		return { ...input };
+	},
 });
 
 export const goalHandlers = crudHandlers({
@@ -283,19 +342,38 @@ export const budgetHandlers = crudHandlers({
 	tagsOf: (i) => i.tags,
 });
 
-export const expenseHandlers = crudHandlers({
+const expenseBase = crudHandlers({
 	delegate: prisma.expense,
 	createSchema: expenseSchema,
 	updateSchema: expenseSchema.partial(),
 	orderBy: [{ date: "desc" }, { createdAt: "desc" }],
 	serialize: serializeExpense,
-	toCreateData: buildExpenseData,
-	toUpdateData: ({ date, ...rest }) => ({
-		...rest,
-		...(date !== undefined && { date: date ? new Date(date) : new Date() }),
-	}),
-	tagsOf: (i) => i.tags,
 });
+
+export const expenseHandlers = {
+	list: expenseBase.list,
+	create: async (req: Request) => {
+		const userId = await requireUserId();
+		const input = await parseBody(req, expenseSchema);
+		const row = await createLedgerEntry("expense", userId, input);
+		await syncTags(userId, input.tags);
+		return NextResponse.json(serializeExpense(row), { status: 201 });
+	},
+	update: async (req: Request, ctx: ItemContext) => {
+		const userId = await requireUserId();
+		const { id } = await ctx.params;
+		const input = await parseBody(req, expenseSchema.partial());
+		const row = await updateLedgerEntry("expense", userId, id, input);
+		await syncTags(userId, input.tags);
+		return NextResponse.json(serializeExpense(row));
+	},
+	remove: async (_req: Request, ctx: ItemContext) => {
+		const userId = await requireUserId();
+		const { id } = await ctx.params;
+		await deleteLedgerEntry("expense", userId, id);
+		return NextResponse.json({ success: true });
+	},
+};
 
 export const serializeRecurring = (r: Row) => ({
 	id: r.id,
@@ -309,6 +387,7 @@ export const serializeRecurring = (r: Row) => ({
 	currency: r.currency,
 	tags: r.tags,
 	autoPost: r.autoPost,
+	accountId: r.accountId,
 	lastPostedAt: r.lastPostedAt ? iso(r.lastPostedAt) : null,
 	createdAt: iso(r.createdAt),
 	updatedAt: iso(r.updatedAt),
@@ -320,16 +399,22 @@ export const recurringHandlers = crudHandlers({
 	updateSchema: recurringSchema.partial(),
 	orderBy: [{ createdAt: "desc" }],
 	serialize: serializeRecurring,
-	toCreateData: buildRecurringData,
-	toUpdateData: ({ startDate, endDate, ...rest }) => ({
-		...rest,
-		...(startDate !== undefined && {
-			startDate: startDate ? new Date(startDate) : new Date(),
-		}),
-		...(endDate !== undefined && {
-			endDate: endDate ? new Date(endDate) : null,
-		}),
-	}),
+	toCreateData: async (input, userId) => {
+		await assertOwnedAccount(input.accountId, userId);
+		return buildRecurringData(input, userId);
+	},
+	toUpdateData: async ({ startDate, endDate, ...rest }, userId) => {
+		await assertOwnedAccount(rest.accountId, userId);
+		return {
+			...rest,
+			...(startDate !== undefined && {
+				startDate: startDate ? new Date(startDate) : new Date(),
+			}),
+			...(endDate !== undefined && {
+				endDate: endDate ? new Date(endDate) : null,
+			}),
+		};
+	},
 	tagsOf: (i) => i.tags,
 });
 

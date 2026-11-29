@@ -21,6 +21,7 @@ export const accountSchema = z.object({
 		.transform((v) => Number(v))
 		.pipe(z.number().finite("Balance must be a number")),
 	currency: z.string().length(3).optional(),
+	isDefault: z.boolean().optional(),
 });
 
 export type AccountInput = z.infer<typeof accountSchema>;

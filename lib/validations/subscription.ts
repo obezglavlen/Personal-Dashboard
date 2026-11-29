@@ -11,6 +11,8 @@ export const subscriptionSchema = z.object({
   tags: z.array(z.string().min(1).max(40)).max(20).optional(),
   currency: z.string().length(3).default("USD"),
   autoExpense: z.boolean().optional(),
+  // Omitted/null = the user's default account at posting time.
+  accountId: z.string().min(1).optional().nullable(),
 });
 
 export type SubscriptionInput = z.infer<typeof subscriptionSchema>;

@@ -49,6 +49,7 @@ export const BACKUP_SCOPE = {
 	importLimitations: [
 		"Import creates new IDs and created/updated timestamps, not a byte-for-byte restore.",
 		"Subscription lastPostedAt is not restored; automatic expense posting may repeat after import.",
+		"Account links on expenses, income, and subscriptions are not restored (financial accounts are not exported).",
 		"Tax record dates are normalized to the first of their month on import.",
 	],
 } as const;

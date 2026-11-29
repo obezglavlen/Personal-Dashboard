@@ -50,8 +50,12 @@ export function ExpenseClient() {
 		if (!records) return [];
 		const selected = new Set(tagFilter.map((t) => t.toLowerCase()));
 		return records.filter((r) => {
-			if (search && !r.name.toLowerCase().includes(search.toLowerCase())) {
-				return false;
+			if (search) {
+				const q = search.toLowerCase();
+				const matches =
+					r.name.toLowerCase().includes(q) ||
+					r.description?.toLowerCase().includes(q);
+				if (!matches) return false;
 			}
 			if (selected.size > 0) {
 				const has = r.tags.some((t) => selected.has(t.toLowerCase()));
@@ -241,7 +245,14 @@ export function ExpenseClient() {
 										/>
 									</td>
 									<td className="py-2">{r.date.slice(0, 10)}</td>
-									<td className="py-2 font-medium">{r.name}</td>
+									<td className="py-2 font-medium">
+										<div>{r.name}</div>
+										{r.description && (
+											<div className="text-xs font-normal text-muted-foreground">
+												{r.description}
+											</div>
+										)}
+									</td>
 									<td className="py-2 text-right tabular-nums">
 										{formatMoney(r.amount, r.currency)}
 									</td>
@@ -310,6 +321,11 @@ export function ExpenseClient() {
 											{r.date.slice(0, 10)}
 										</span>
 									</div>
+									{r.description && (
+										<p className="mt-1 text-xs text-muted-foreground">
+											{r.description}
+										</p>
+									)}
 									<div className="mt-2">
 										<TagChips tags={r.tags} />
 									</div>

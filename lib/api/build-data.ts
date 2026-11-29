@@ -4,6 +4,7 @@ import type { BudgetInput } from "@/lib/validations/budget";
 import type { CalendarEventInput } from "@/lib/validations/calendar";
 import type { ExpenseInput } from "@/lib/validations/expense";
 import type { GoalInput } from "@/lib/validations/goal";
+import type { IncomeInput } from "@/lib/validations/income";
 import type { NoteInput } from "@/lib/validations/note";
 import type { RecurringInput } from "@/lib/validations/recurring";
 import type { SubscriptionInput } from "@/lib/validations/subscription";
@@ -22,11 +23,22 @@ import type { TaskInput } from "@/lib/validations/task";
  */
 
 export function buildExpenseData(input: ExpenseInput, userId: string) {
-	const { date, currency, tags, ...rest } = input;
+	const { date, currency, tags, description, ...rest } = input;
+	return {
+		...rest,
+		description: description ?? null,
+		currency: currency ?? "USD",
+		tags: tags ?? [],
+		date: date ? new Date(date) : new Date(),
+		userId,
+	};
+}
+
+export function buildIncomeData(input: IncomeInput, userId: string) {
+	const { date, currency, ...rest } = input;
 	return {
 		...rest,
 		currency: currency ?? "USD",
-		tags: tags ?? [],
 		date: date ? new Date(date) : new Date(),
 		userId,
 	};
@@ -81,11 +93,12 @@ export function buildGoalData(input: GoalInput, userId: string) {
 }
 
 export function buildAccountData(input: AccountInput, userId: string) {
-	const { currency, type, ...rest } = input;
+	const { currency, type, isDefault, ...rest } = input;
 	return {
 		...rest,
 		currency: currency ?? "USD",
 		type: type ?? "cash",
+		isDefault: isDefault ?? false,
 		userId,
 	};
 }

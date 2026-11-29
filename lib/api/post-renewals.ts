@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { autoPostDueDates, type Period } from "@/lib/recurring-dates";
+import { resolvePostingCharge, roundLedgerAmount } from "./ledger";
 
 /**
  * Post Expense rows for any subscription renewals that have come due since the
@@ -29,6 +30,16 @@ export async function postDueRenewals(
 		);
 		if (due.length === 0) continue;
 
+		const charge = await resolvePostingCharge(
+			s.userId,
+			s.accountId,
+			Number(s.price),
+			s.currency,
+		);
+		const total = charge
+			? roundLedgerAmount(charge.accountAmount * due.length)
+			: 0;
+
 		await prisma.$transaction([
 			prisma.expense.createMany({
 				data: due.map((d) => ({
@@ -38,12 +49,22 @@ export async function postDueRenewals(
 					currency: s.currency,
 					date: d,
 					tags: Array.from(new Set([...s.tags, "subscription"])),
+					accountId: charge?.accountId ?? null,
+					accountAmount: charge?.accountAmount ?? null,
 				})),
 			}),
 			prisma.subscription.update({
 				where: { id: s.id },
 				data: { lastPostedAt: due[due.length - 1] },
 			}),
+			...(charge && total !== 0
+				? [
+						prisma.financialAccount.update({
+							where: { id: charge.accountId },
+							data: { balance: { decrement: total } },
+						}),
+					]
+				: []),
 		]);
 		posted += due.length;
 	}

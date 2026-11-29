@@ -22,6 +22,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { AccountSelect } from "@/components/shared/account-select";
 import { apiPatch, apiPost } from "@/lib/api-client";
 import { CURRENCIES, currencyLabel } from "@/lib/currencies";
 
@@ -31,6 +32,7 @@ export type Income = {
 	date: string;
 	amount: number | null;
 	description: string | null;
+	accountId: string | null;
 	createdAt: string;
 };
 
@@ -57,12 +59,14 @@ export function CreateIncomeDialog({
 				date: r.date.slice(0, 10),
 				amount: r.amount != null ? String(r.amount) : "",
 				description: r.description ?? "",
+				accountId: r.accountId,
 			};
 		}
 		return {
 			date: today.toISOString().slice(0, 10),
 			amount: "",
 			description: "",
+			accountId: null,
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [mode]);
@@ -70,6 +74,7 @@ export function CreateIncomeDialog({
 	const [date, setDate] = useState<string>(initial.date);
 	const [amount, setAmount] = useState<string>(initial.amount);
 	const [description, setDescription] = useState<string>(initial.description);
+	const [accountId, setAccountId] = useState<string | null>(initial.accountId);
 	const [currency, setCurrency] = useState("USD");
 
 	// Re-sync local form state whenever the dialog opens in a new mode.
@@ -78,6 +83,7 @@ export function CreateIncomeDialog({
 		setDate(initial.date);
 		setAmount(initial.amount);
 		setDescription(initial.description);
+		setAccountId(initial.accountId);
 		setCurrency(mode.kind === "edit" ? (mode.record.currency ?? "USD") : "USD");
 	}, [open, initial, mode]);
 
@@ -88,6 +94,7 @@ export function CreateIncomeDialog({
 			amount: amount !== "" ? Number(amount) : null,
 			currency,
 			description: description || null,
+			accountId,
 		};
 		try {
 			if (mode.kind === "edit") {
@@ -178,6 +185,21 @@ export function CreateIncomeDialog({
 							value={description}
 							onChange={(e) => setDescription(e.target.value)}
 						/>
+					</div>
+
+					<div className="space-y-2">
+						<Label htmlFor="inc-account">Account</Label>
+						<AccountSelect
+							id="inc-account"
+							value={accountId}
+							onChange={setAccountId}
+							allowDefault={mode.kind === "create"}
+						/>
+						<p className="text-xs text-muted-foreground">
+							{mode.kind === "create"
+								? "Leave on Default to use your default account."
+								: "No account leaves this record unlinked."}
+						</p>
 					</div>
 
 					<DialogFooter>

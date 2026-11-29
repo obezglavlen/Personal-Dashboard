@@ -4,6 +4,7 @@ import { ArrowDownCircle, ArrowUpCircle, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { apiPatch, apiPost } from "@/lib/api-client";
+import { AccountSelect } from "@/components/shared/account-select";
 import { CardActions } from "@/components/shared/card-actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -43,6 +44,7 @@ type Recurring = {
 	currency: string;
 	tags: string[];
 	autoPost: boolean;
+	accountId: string | null;
 	lastPostedAt: string | null;
 };
 
@@ -56,6 +58,7 @@ type Form = {
 	endDate: string;
 	tags: string[];
 	autoPost: boolean;
+	accountId: string | null;
 };
 
 const EMPTY: Form = {
@@ -68,6 +71,7 @@ const EMPTY: Form = {
 	endDate: "",
 	tags: [],
 	autoPost: false,
+	accountId: null,
 };
 
 /** Monthly-equivalent amount (annual amortized over 12). */
@@ -304,6 +308,7 @@ function RecurringDialog({
 						endDate: edit.endDate ? edit.endDate.slice(0, 10) : "",
 						tags: edit.tags,
 						autoPost: edit.autoPost,
+						accountId: edit.accountId,
 					}
 				: { ...EMPTY, currency: globalCurrency },
 		);
@@ -325,6 +330,7 @@ function RecurringDialog({
 			endDate: form.endDate || null,
 			tags: form.tags,
 			autoPost: form.autoPost,
+			accountId: form.accountId,
 		};
 		try {
 			if (edit) await apiPatch(`/api/recurring/${edit.id}`, body);
@@ -452,6 +458,18 @@ function RecurringDialog({
 							suggestions={tagSuggestions}
 							placeholder="e.g. housing, salary…"
 						/>
+					</div>
+					<div className="space-y-2">
+						<Label htmlFor="rec-account">Account (optional)</Label>
+						<AccountSelect
+							id="rec-account"
+							value={form.accountId}
+							onChange={(accountId) => set("accountId", accountId)}
+							allowDefault={!edit}
+						/>
+						<p className="text-xs text-muted-foreground">
+							Applied when auto-posting.
+						</p>
 					</div>
 					<DialogFooter>
 						<DialogClose asChild>

@@ -5,6 +5,7 @@ import {
 	buildBudgetData,
 	buildExpenseData,
 	buildGoalData,
+	buildIncomeData,
 	buildNoteData,
 	buildRecurringData,
 	buildSubscriptionData,
@@ -30,6 +31,41 @@ describe("buildExpenseData", () => {
 		expect(data.currency).toBe("EUR");
 		expect(data.tags).toEqual(["car"]);
 		expect((data.date as Date).toISOString()).toBe("2026-06-15T00:00:00.000Z");
+	});
+
+	it("defaults description to null and keeps an account link", () => {
+		const plain = buildExpenseData({ name: "Lunch", amount: 12 }, UID);
+		expect(plain.description).toBeNull();
+
+		const linked = buildExpenseData(
+			{
+				name: "Lunch",
+				description: "Team meal",
+				amount: 12,
+				accountId: "acc-1",
+			},
+			UID,
+		);
+		expect(linked.description).toBe("Team meal");
+		expect(linked.accountId).toBe("acc-1");
+	});
+});
+
+describe("buildIncomeData", () => {
+	it("defaults currency/date and injects userId", () => {
+		const data = buildIncomeData({ amount: 100 }, UID);
+		expect(data.userId).toBe(UID);
+		expect(data.currency).toBe("USD");
+		expect(data.date).toBeInstanceOf(Date);
+	});
+
+	it("keeps an explicit account link", () => {
+		const data = buildIncomeData(
+			{ amount: 100, currency: "EUR", accountId: "acc-1" },
+			UID,
+		);
+		expect(data.currency).toBe("EUR");
+		expect(data.accountId).toBe("acc-1");
 	});
 });
 
@@ -89,6 +125,15 @@ describe("buildAccountData", () => {
 		expect(data.type).toBe("cash");
 		expect(data.currency).toBe("USD");
 		expect(data.balance).toBe(-1000);
+		expect(data.isDefault).toBe(false);
+	});
+
+	it("keeps the default flag when set", () => {
+		const data = buildAccountData(
+			{ name: "Checking", balance: 10, isDefault: true },
+			UID,
+		);
+		expect(data.isDefault).toBe(true);
 	});
 });
 

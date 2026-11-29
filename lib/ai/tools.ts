@@ -8,12 +8,12 @@ import {
 	buildAccountData,
 	buildBookmarkData,
 	buildBudgetData,
-	buildExpenseData,
 	buildGoalData,
 	buildNoteData,
 	buildSubscriptionData,
 	buildTaskData,
 } from "@/lib/api/build-data";
+import { createLedgerEntry } from "@/lib/api/ledger";
 import { accountSchema } from "@/lib/validations/account";
 import { bookmarkSchema } from "@/lib/validations/bookmark";
 import { budgetSchema } from "@/lib/validations/budget";
@@ -91,6 +91,7 @@ export function buildTools(userId: string) {
 					take: clampLimit(limit),
 					select: {
 						name: true,
+						description: true,
 						amount: true,
 						currency: true,
 						date: true,
@@ -99,6 +100,7 @@ export function buildTools(userId: string) {
 				});
 				const expenses = rows.map((e) => ({
 					name: e.name,
+					description: e.description,
 					amount: Number(e.amount),
 					currency: e.currency,
 					date: e.date.toISOString().slice(0, 10),
@@ -476,17 +478,16 @@ export function buildTools(userId: string) {
 		// stay hard-scoped to the signed-in user, exactly like the read tools.
 		createExpense: tool({
 			description:
-				"Create a new expense. Amounts are in the given 3-letter currency (defaults to the user's). `date` is an ISO date (defaults to today). `tags` are free-form; the first is treated as the category. Needs user approval before it is saved.",
+				"Create a new expense. Amounts are in the given 3-letter currency (defaults to the user's). `date` is an ISO date (defaults to today). `description` is optional. `tags` are free-form; the first is treated as the category. Omitting `accountId` uses the user's default account. Needs user approval before it is saved.",
 			inputSchema: expenseSchema,
 			needsApproval: true,
 			execute: async (input) => {
-				const row = await prisma.expense.create({
-					data: buildExpenseData(input, userId),
-				});
+				const row = await createLedgerEntry("expense", userId, input);
 				await syncTags(userId, row.tags);
 				return {
 					id: row.id,
 					name: row.name,
+					description: row.description,
 					amount: Number(row.amount),
 					currency: row.currency,
 					date: row.date.toISOString().slice(0, 10),
@@ -575,7 +576,9 @@ export function buildTools(userId: string) {
 		createSubscription: tool({
 			description:
 				"Create a recurring subscription. `period` is monthly|annual, `startDate` is an optional ISO date, `autoExpense` auto-posts an expense on each renewal. Needs user approval before it is saved.",
-			inputSchema: subscriptionSchema,
+			// Account selection is UI-only for now: the model cannot resolve
+			// account ids, so postings fall back to the user's default.
+			inputSchema: subscriptionSchema.omit({ accountId: true }),
 			needsApproval: true,
 			execute: async (input) => {
 				const row = await prisma.subscription.create({
@@ -615,7 +618,9 @@ export function buildTools(userId: string) {
 		createFinancialAccount: tool({
 			description:
 				"Create a financial account in Accounting to include in net worth. `type` is one of cash|checking|savings|investment|crypto|property|loan|credit|other. `balance` may be negative for liabilities. Needs user approval before it is saved.",
-			inputSchema: accountSchema,
+			// Default-account selection stays in Accounting so the single-default
+			// invariant is only managed by the account handlers.
+			inputSchema: accountSchema.omit({ isDefault: true }),
 			needsApproval: true,
 			execute: async (input) => {
 				const row = await prisma.financialAccount.create({
