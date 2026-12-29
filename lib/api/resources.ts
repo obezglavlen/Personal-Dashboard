@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { utcDay } from "@/lib/recurring-dates";
 import { prisma } from "@/lib/db";
 import { accountSchema } from "@/lib/validations/account";
 import { bookmarkSchema } from "@/lib/validations/bookmark";
@@ -8,12 +9,11 @@ import { expenseSchema } from "@/lib/validations/expense";
 import { goalSchema } from "@/lib/validations/goal";
 import { incomeSchema } from "@/lib/validations/income";
 import { noteSchema } from "@/lib/validations/note";
-import { recurringSchema } from "@/lib/validations/recurring";
-import { subscriptionSchema } from "@/lib/validations/subscription";
+import { recurringSchema, recurringPatchSchema } from "@/lib/validations/recurring";
+import { subscriptionSchema, subscriptionPatchSchema } from "@/lib/validations/subscription";
 import { taskSchema } from "@/lib/validations/task";
-import { taxConfigSchema, taxRecordSchema } from "@/lib/validations/tax";
+import { taxConfigSchema, taxConfigPatchSchema, taxRecordSchema } from "@/lib/validations/tax";
 import {
-	buildAccountData,
 	buildBudgetData,
 	buildCalendarEventData,
 	buildGoalData,
@@ -21,16 +21,18 @@ import {
 	buildSubscriptionData,
 	buildTaskData,
 } from "./build-data";
+import {
+	createAccount,
+	financeTransaction,
+	ownedAccount,
+	moveBalance,
+	validateAllocation,
+} from "./finance";
 import { crudHandlers } from "./crud";
 import { ApiError } from "./errors";
 import { parseBody } from "./json";
-import {
-	createLedgerEntry,
-	deleteLedgerEntry,
-	updateLedgerEntry,
-} from "./ledger";
+import { createLedgerEntry, deleteLedgerEntry, updateLedgerEntry } from "./ledger";
 import { requireUserId } from "./session";
-import { syncTags } from "./tags";
 
 /**
  * Resource definitions: a single source of truth for each model's CRUD
@@ -80,6 +82,11 @@ export const serializeTaxRecord = (r: Row) => ({
 	id: r.id,
 	userId: r.userId,
 	taxConfigId: r.taxConfigId,
+	status: r.status,
+	paymentId: r.paymentId,
+	payment: r.payment
+		? { amount: num(r.payment.amount), currency: r.payment.currency, date: iso(r.payment.date) }
+		: null,
 	taxConfigName: r.taxConfig?.name ?? null,
 	currency: r.currency,
 	date: iso(r.date),
@@ -148,10 +155,7 @@ export const taskHandlers = crudHandlers({
 	}),
 });
 
-async function assertOwnedAccount(
-	accountId: string | null | undefined,
-	userId: string,
-) {
+async function assertOwnedAccount(accountId: string | null | undefined, userId: string) {
 	if (accountId == null) return;
 	const account = await prisma.financialAccount.findFirst({
 		where: { id: accountId, userId },
@@ -160,20 +164,28 @@ async function assertOwnedAccount(
 	if (!account) throw new ApiError(404, "Account not found");
 }
 
+function postingStart(enabled: boolean | undefined, choice?: "next" | "missed") {
+	return enabled && choice === "next" ? { lastPostedAt: utcDay(new Date()) } : {};
+}
+
 export const subscriptionHandlers = crudHandlers({
 	delegate: prisma.subscription,
 	createSchema: subscriptionSchema,
-	updateSchema: subscriptionSchema.partial(),
+	updateSchema: subscriptionPatchSchema,
 	orderBy: [{ createdAt: "desc" }],
 	serialize: serializeSubscription,
 	toCreateData: async (input, userId) => {
 		await assertOwnedAccount(input.accountId, userId);
-		return buildSubscriptionData(input, userId);
+		return {
+			...buildSubscriptionData(input, userId),
+			...postingStart(input.autoExpense, input.postingChoice),
+		};
 	},
-	toUpdateData: async ({ startDate, ...rest }, userId) => {
+	toUpdateData: async ({ startDate, postingChoice, ...rest }, userId) => {
 		await assertOwnedAccount(rest.accountId, userId);
 		return {
 			...rest,
+			...postingStart(rest.autoExpense, postingChoice),
 			...(startDate !== undefined && {
 				startDate: startDate ? new Date(startDate) : new Date(),
 			}),
@@ -185,15 +197,12 @@ export const subscriptionHandlers = crudHandlers({
 export const taxConfigHandlers = crudHandlers({
 	delegate: prisma.taxConfig,
 	createSchema: taxConfigSchema,
-	updateSchema: taxConfigSchema.partial(),
+	updateSchema: taxConfigPatchSchema,
 	orderBy: { name: "asc" },
 	serialize: serializeTaxConfig,
 });
 
-async function assertOwnedTaxConfig(
-	taxConfigId: string | null | undefined,
-	userId: string,
-) {
+async function assertOwnedTaxConfig(taxConfigId: string | null | undefined, userId: string) {
 	if (taxConfigId == null) return;
 	const config = await prisma.taxConfig.findFirst({
 		where: { id: taxConfigId, userId },
@@ -207,7 +216,7 @@ export const taxRecordHandlers = crudHandlers({
 	createSchema: taxRecordSchema,
 	updateSchema: taxRecordSchema.partial(),
 	orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-	include: { taxConfig: true },
+	include: { taxConfig: true, payment: { select: { amount: true, currency: true, date: true } } },
 	serialize: serializeTaxRecord,
 	toCreateData: async ({ month, year, ...rest }, userId) => {
 		await assertOwnedTaxConfig(rest.taxConfigId, userId);
@@ -218,6 +227,8 @@ export const taxRecordHandlers = crudHandlers({
 		};
 	},
 	toUpdateData: async ({ month, year, ...rest }, userId) => {
+		if ((month === undefined) !== (year === undefined))
+			throw new ApiError(400, "Provide both month and year.");
 		await assertOwnedTaxConfig(rest.taxConfigId, userId);
 		return {
 			...rest,
@@ -245,6 +256,13 @@ export const incomeHandlers = {
 	create: async (req: Request) => {
 		const userId = await requireUserId();
 		const input = await parseBody(req, incomeSchema);
+		if (!input.currency) {
+			const settings = await prisma.userSettings.findUnique({
+				where: { userId },
+				select: { currency: true },
+			});
+			input.currency = settings?.currency ?? "USD";
+		}
 		await assertOwnedTaxConfig(input.taxConfigId, userId);
 		const row = await createLedgerEntry("income", userId, input);
 		return NextResponse.json(serializeIncome(row), { status: 201 });
@@ -293,6 +311,7 @@ export const serializeGoal = (g: Row) => ({
 	id: g.id,
 	userId: g.userId,
 	name: g.name,
+	accountId: g.accountId,
 	target: num(g.target),
 	current: num(g.current),
 	currency: g.currency,
@@ -300,37 +319,142 @@ export const serializeGoal = (g: Row) => ({
 	updatedAt: iso(g.updatedAt),
 });
 
-async function clearOtherDefaults(userId: string) {
-	await prisma.financialAccount.updateMany({
-		where: { userId, isDefault: true },
-		data: { isDefault: false },
-	});
-}
-
-export const accountHandlers = crudHandlers({
+const accountBase = crudHandlers({
 	delegate: prisma.financialAccount,
 	createSchema: accountSchema,
 	updateSchema: accountSchema.partial(),
 	orderBy: [{ createdAt: "desc" }],
 	serialize: serializeAccount,
-	toCreateData: async (input, userId) => {
-		if (input.isDefault) await clearOtherDefaults(userId);
-		return buildAccountData(input, userId);
-	},
-	toUpdateData: async (input, userId) => {
-		if (input.isDefault) await clearOtherDefaults(userId);
-		return { ...input };
-	},
 });
 
-export const goalHandlers = crudHandlers({
+export const accountHandlers = {
+	list: accountBase.list,
+	async create(req: Request) {
+		const userId = await requireUserId();
+		const input = await parseBody(req, accountSchema);
+		return NextResponse.json(serializeAccount(await createAccount(userId, input)), { status: 201 });
+	},
+	async update(req: Request, ctx: ItemContext) {
+		const userId = await requireUserId();
+		const { id } = await ctx.params;
+		const { balance, expectedBalance, ...data } = await parseBody(
+			req,
+			accountSchema.partial().extend({ expectedBalance: accountSchema.shape.balance.optional() }),
+		);
+		const row = await financeTransaction(userId, async (tx) => {
+			const current = await ownedAccount(tx, userId, id);
+			if (expectedBalance !== undefined && expectedBalance !== Number(current.balance)) {
+				throw new ApiError(
+					409,
+					"Balance changed. Reopen the statement and check the latest balance.",
+				);
+			}
+			if (data.currency && data.currency !== current.currency) {
+				throw new ApiError(409, "An account with an opening balance has a fixed currency.");
+			}
+			if (data.isDefault)
+				await tx.financialAccount.updateMany({
+					where: { userId, isDefault: true },
+					data: { isDefault: false },
+				});
+			if (balance !== undefined)
+				await moveBalance(tx, userId, id, balance - Number(current.balance), {
+					kind: "reconciliation",
+					label: "Reconciled balance",
+					date: new Date(),
+					currency: current.currency,
+					amount: balance,
+				});
+			return tx.financialAccount.update({ where: { userId, id }, data });
+		});
+		return NextResponse.json(serializeAccount(row));
+	},
+	async remove(_req: Request, ctx: ItemContext) {
+		const userId = await requireUserId();
+		const { id } = await ctx.params;
+		await financeTransaction(userId, async (tx) => {
+			const account = await tx.financialAccount.findFirst({
+				where: { userId, id },
+				include: {
+					_count: {
+						select: {
+							expenses: true,
+							incomes: true,
+							subscriptions: true,
+							recurringTransactions: true,
+							goals: true,
+							sentTransfers: true,
+							receivedTransfers: true,
+						},
+					},
+				},
+			});
+			if (!account) throw new ApiError(404, "Account not found");
+			if (
+				Object.values(account._count).some((count) => count > 0) ||
+				(await tx.accountMovement.findFirst({
+					where: { userId, accountId: id, kind: { not: "opening" } },
+				}))
+			) {
+				throw new ApiError(
+					409,
+					"This account has linked records. Open its statement to review activity and reassign schedules.",
+				);
+			}
+			await tx.financialAccount.delete({ where: { userId, id } });
+		});
+		return NextResponse.json({ success: true });
+	},
+};
+
+const goalBase = crudHandlers({
 	delegate: prisma.goal,
 	createSchema: goalSchema,
 	updateSchema: goalSchema.partial(),
 	orderBy: [{ createdAt: "desc" }],
 	serialize: serializeGoal,
-	toCreateData: buildGoalData,
 });
+
+export const goalHandlers = {
+	list: goalBase.list,
+	remove: goalBase.remove,
+	async create(req: Request) {
+		const userId = await requireUserId();
+		const data = buildGoalData(await parseBody(req, goalSchema), userId);
+		const goal = await financeTransaction(userId, async (tx) => {
+			if (data.accountId)
+				await validateAllocation(tx, userId, data.accountId, data.currency, data.current);
+			return tx.goal.create({ data });
+		});
+		return NextResponse.json(serializeGoal(goal), { status: 201 });
+	},
+	async update(req: Request, ctx: ItemContext) {
+		const userId = await requireUserId();
+		const { id } = await ctx.params;
+		const data = await parseBody(req, goalSchema.partial());
+		const row = await financeTransaction(userId, async (tx) => {
+			const current = await tx.goal.findFirst({ where: { id, userId } });
+			if (!current) throw new ApiError(404, "Goal not found");
+			const accountId = data.accountId === undefined ? current.accountId : data.accountId;
+			const currency = data.currency ?? current.currency;
+			const allocated = data.current ?? Number(current.current);
+			const transfers = await tx.transfer.aggregate({
+				where: { userId, goalId: id, reversedAt: null },
+				_sum: { received: true },
+			});
+			const funded = Number(transfers._sum.received ?? 0);
+			if (
+				funded > 0 &&
+				(allocated < funded || accountId !== current.accountId || currency !== current.currency)
+			) {
+				throw new ApiError(409, "Reverse linked transfers before changing their allocation.");
+			}
+			if (accountId) await validateAllocation(tx, userId, accountId, currency, allocated, id);
+			return tx.goal.update({ where: { id, userId }, data });
+		});
+		return NextResponse.json(serializeGoal(row));
+	},
+};
 
 export const budgetHandlers = crudHandlers({
 	delegate: prisma.budget,
@@ -356,7 +480,6 @@ export const expenseHandlers = {
 		const userId = await requireUserId();
 		const input = await parseBody(req, expenseSchema);
 		const row = await createLedgerEntry("expense", userId, input);
-		await syncTags(userId, input.tags);
 		return NextResponse.json(serializeExpense(row), { status: 201 });
 	},
 	update: async (req: Request, ctx: ItemContext) => {
@@ -364,7 +487,6 @@ export const expenseHandlers = {
 		const { id } = await ctx.params;
 		const input = await parseBody(req, expenseSchema.partial());
 		const row = await updateLedgerEntry("expense", userId, id, input);
-		await syncTags(userId, input.tags);
 		return NextResponse.json(serializeExpense(row));
 	},
 	remove: async (_req: Request, ctx: ItemContext) => {
@@ -396,17 +518,29 @@ export const serializeRecurring = (r: Row) => ({
 export const recurringHandlers = crudHandlers({
 	delegate: prisma.recurringTransaction,
 	createSchema: recurringSchema,
-	updateSchema: recurringSchema.partial(),
+	updateSchema: recurringPatchSchema,
 	orderBy: [{ createdAt: "desc" }],
 	serialize: serializeRecurring,
 	toCreateData: async (input, userId) => {
 		await assertOwnedAccount(input.accountId, userId);
-		return buildRecurringData(input, userId);
+		const data = buildRecurringData(input, userId);
+		if (data.endDate && utcDay(data.endDate) < utcDay(data.startDate))
+			throw new ApiError(400, "End date must follow the start date.");
+		return { ...data, ...postingStart(input.autoPost, input.postingChoice) };
 	},
-	toUpdateData: async ({ startDate, endDate, ...rest }, userId) => {
+	toUpdateData: async ({ startDate, endDate, postingChoice, ...rest }, userId, id) => {
+		if (startDate !== undefined || endDate !== undefined) {
+			const prior = await prisma.recurringTransaction.findFirst({ where: { id, userId } });
+			if (!prior) throw new ApiError(404, "Schedule not found");
+			const start = startDate ? new Date(startDate) : prior.startDate;
+			const end = endDate === undefined ? prior.endDate : endDate ? new Date(endDate) : null;
+			if (end && utcDay(end) < utcDay(start))
+				throw new ApiError(400, "End date must follow the start date.");
+		}
 		await assertOwnedAccount(rest.accountId, userId);
 		return {
 			...rest,
+			...postingStart(rest.autoPost, postingChoice),
 			...(startDate !== undefined && {
 				startDate: startDate ? new Date(startDate) : new Date(),
 			}),
@@ -446,6 +580,12 @@ export const calendarEventHandlers = crudHandlers({
 	updateSchema: calendarEventSchema.partial(),
 	orderBy: [{ startAt: "asc" }],
 	serialize: serializeCalendarEvent,
-	toCreateData: buildCalendarEventData,
+	toCreateData: (input, userId) => {
+		const data = buildCalendarEventData(input, userId);
+		if (data.endAt && data.endAt < data.startAt) throw new ApiError(400, "End must follow start.");
+		if (data.recurrenceEnd && utcDay(data.recurrenceEnd) < utcDay(data.startAt))
+			throw new ApiError(400, "Repeat end must follow start.");
+		return data;
+	},
 	tagsOf: (i) => i.tags,
 });

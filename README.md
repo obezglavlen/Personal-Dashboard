@@ -14,11 +14,17 @@ Personal home/admin dashboard with QoL features.
 - Dark theme
 - Settings with password change
 
-## JSON export/import is partial (version 1)
+## Personal backup and partial JSON export
+
+Settings → Personal backup (v2) downloads a consistent personal data snapshot from `GET /api/export?version=2`. Restore it through Settings → Restore personal backup. This replaces personal records in one transaction, remaps links, and checks account balances against statement movements before writing. It includes accounts, transfers, postings, tax payments, calendar overrides, preferences, and net-worth history. Login credentials, sessions, the Telegram connection, delivery history, and global exchange rates are outside the backup.
+
+The finance migration records opening balances, selects the most recently updated default account, and marks existing tax records for review. Review them in Taxes to link an existing expense, record payment, or keep an estimate. Run `pnpm db:migrate:deploy` and regenerate the Prisma client before using the new routes.
+
+### Partial JSON (version 1)
 
 **Do not treat Settings → Export partial JSON or `GET /api/export` as a complete backup.** The JSON file includes only bookmarks, notes, tasks, subscriptions, tax configurations, tax records, income and expenses. It omits limits/budgets, financial accounts, savings goals, recurring transactions, calendar events (including series overrides), user settings, the tag catalog and net-worth snapshots. It also does not include account credentials/sessions or global exchange-rate snapshots. The JSON bundle and successful import response expose this scope in `scope` metadata; older version-1 files without that metadata remain importable.
 
-`Import (merge)` adds valid rows to the covered datasets; invalid rows are skipped. `Import (replace covered data)` **deletes only the eight covered datasets**, then imports them; omitted datasets are left untouched, not restored from the file. For safety, replace refuses a file missing any covered dataset array or containing invalid rows (before deleting anything). Imports recreate IDs and created/updated timestamps; subscription `lastPostedAt` is not restored, so auto-posting may repeat, and tax record dates are normalized to the first of the month. Merge reuses same-named tax configs rather than overwriting them. Keep a separate database backup for a full-fidelity restore.
+`Import (merge)` adds valid rows to the covered datasets; invalid rows are skipped. `Import (replace covered data)` **deletes only the eight covered datasets**, then imports them; omitted datasets are left untouched, not restored from the file. For safety, replace refuses a file missing any covered dataset array or containing invalid rows (before deleting anything). Imports recreate IDs and created/updated timestamps; subscription `lastPostedAt` is omitted and imported auto-posting starts paused, and tax record dates are normalized to the first of the month. Merge reuses same-named tax configs rather than overwriting them. Partial replacement is blocked when it would remove linked financial history. Repeated imports of the same file are rejected.
 
 ## Tech
 
@@ -135,6 +141,8 @@ $env:DATABASE_URL="<your production DATABASE_URL>"; pnpm db:seed
 This creates the selected admin login plus sample data. For an existing account, change the password in **Settings**, or explicitly reset it using `ADMIN_EMAIL` and `ADMIN_PASSWORD` with `pnpm tsx scripts/reset-admin.mts` (also requires `DATABASE_URL`).
 
 ### Step 7 — Scheduled jobs (cron)
+
+For timed Telegram alerts, configure a scheduler to call `POST /api/cron/reminders` every minute with the same bearer token. The four default daily/monthly jobs include a daily calendar preview. Timed reminders use occurrence IDs and start times to prevent duplicates. Monitor failed counts in reminder and posting responses, missing quotes in reports, and discrepancies between account balances and statement totals.
 
 `vercel.json` defines four cron jobs. They run automatically on Vercel **only if** you set `CRON_SECRET` — Vercel attaches it as the `Authorization: Bearer` header when it calls the cron URLs. Without `CRON_SECRET` these endpoints return `503` and nothing runs.
 

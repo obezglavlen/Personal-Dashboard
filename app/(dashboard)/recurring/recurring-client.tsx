@@ -4,6 +4,7 @@ import { ArrowDownCircle, ArrowUpCircle, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { apiPatch, apiPost } from "@/lib/api-client";
+import { PostingPreview } from "@/components/shared/posting-preview";
 import { AccountSelect } from "@/components/shared/account-select";
 import { CardActions } from "@/components/shared/card-actions";
 import { Button } from "@/components/ui/button";
@@ -80,7 +81,7 @@ function perMonth(r: Recurring): number {
 }
 
 export function RecurringClient() {
-	const { items, isLoading, mutate, remove, update } =
+	const { error, items, isLoading, mutate, remove, update } =
 		useResource<Recurring>("/api/recurring");
 	const { currency } = useCurrency();
 	const { rates } = useRates(currency);
@@ -88,9 +89,9 @@ export function RecurringClient() {
 	const [open, setOpen] = useState(false);
 	const [edit, setEdit] = useState<Recurring | null>(null);
 	const [posting, setPosting] = useState(false);
+	const [preview, setPreview] = useState<Recurring | null>(null);
 
-	const toBase = (amount: number, from: string) =>
-		convertToBase(amount, from, currency, rates);
+	const toBase = (amount: number, from: string) => convertToBase(amount, from, currency, rates);
 
 	const totals = useMemo(() => {
 		let income = 0;
@@ -107,15 +108,20 @@ export function RecurringClient() {
 	async function postDue() {
 		setPosting(true);
 		try {
-			const res = await apiPost<{ posted: number }>(
+			const res = await apiPost<{ posted: number; failed: { name: string; message: string }[] }>(
 				"/api/recurring/post-due",
 				{},
 			);
-			toast.success(
-				res.posted > 0
-					? `Posted ${res.posted} due ${res.posted === 1 ? "entry" : "entries"}`
-					: "Nothing due right now",
-			);
+			if (res.failed.length)
+				toast.error(
+					`Posted ${res.posted}. ${res.failed.map((f) => f.name + " · " + f.message).join("; ")}`,
+				);
+			else
+				toast.success(
+					res.posted > 0
+						? `Posted ${res.posted} due ${res.posted === 1 ? "entry" : "entries"}`
+						: "Nothing due right now",
+				);
 			mutate();
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Failed to post");
@@ -132,24 +138,48 @@ export function RecurringClient() {
 		}
 	}
 
+	useEffect(() => {
+		const url = new URL(window.location.href);
+		const id = url.searchParams.get("id");
+		const selected = items.find((row) => row.id === id);
+		if (selected) {
+			setEdit(selected);
+			setOpen(true);
+			url.searchParams.delete("id");
+			window.history.replaceState(null, "", url);
+		}
+	}, [items]);
 	async function toggleAuto(r: Recurring) {
 		try {
-			await update(r.id, { autoPost: !r.autoPost });
+			if (!r.autoPost) {
+				setPreview(r);
+				return;
+			}
+			await update(r.id, { autoPost: false });
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Failed to update");
 		}
 	}
 
+	if (error) return <p role="alert">Could not load recurring schedules.</p>;
+	if (isLoading) return <p>Loading recurring…</p>;
 	return (
 		<div className="space-y-4 sm:space-y-6">
+			{preview && (
+				<PostingPreview
+					schedule={preview}
+					close={() => setPreview(null)}
+					enable={async (postingChoice) => {
+						await update(preview.id, { autoPost: true, postingChoice });
+					}}
+				/>
+			)}
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 				<div className="flex flex-col gap-1">
-					<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-						Recurring
-					</h1>
+					<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Recurring</h1>
 					<p className="text-sm text-muted-foreground sm:text-base">
-						Recurring income and expenses. Auto-post turns each due charge into
-						an expense (or income) automatically. Amounts in {currency}.
+						Recurring income and expenses. Auto-post turns each due charge into an expense (or
+						income) automatically. Amounts in {currency}.
 					</p>
 				</div>
 				<div className="flex flex-col gap-2 sm:flex-row">
@@ -177,8 +207,18 @@ export function RecurringClient() {
 
 			{/* Monthly-equivalent summary */}
 			<div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-				<SummaryCard label="Income / mo" value={totals.income} currency={currency} tone="positive" />
-				<SummaryCard label="Expense / mo" value={totals.expense} currency={currency} tone="negative" />
+				<SummaryCard
+					label="Income / mo"
+					value={totals.income}
+					currency={currency}
+					tone="positive"
+				/>
+				<SummaryCard
+					label="Expense / mo"
+					value={totals.expense}
+					currency={currency}
+					tone="negative"
+				/>
 				<SummaryCard
 					label="Net / mo"
 					value={totals.net}
@@ -323,7 +363,7 @@ function RecurringDialog({
 		const body = {
 			name: form.name,
 			type: form.type,
-			amount: form.amount === "" ? 0 : Number(form.amount),
+			amount: form.amount,
 			currency: form.currency,
 			period: form.period,
 			startDate: form.startDate,
@@ -349,9 +389,7 @@ function RecurringDialog({
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent>
 				<DialogHeader>
-					<DialogTitle>
-						{edit ? "Edit recurring" : "Add recurring"}
-					</DialogTitle>
+					<DialogTitle>{edit ? "Edit recurring" : "Add recurring"}</DialogTitle>
 				</DialogHeader>
 				<form onSubmit={submit} className="space-y-4">
 					<div className="space-y-2">
@@ -367,10 +405,7 @@ function RecurringDialog({
 					<div className="grid grid-cols-2 gap-4">
 						<div className="space-y-2">
 							<Label htmlFor="rec-type">Type</Label>
-							<Select
-								value={form.type}
-								onValueChange={(v) => set("type", v as Form["type"])}
-							>
+							<Select value={form.type} onValueChange={(v) => set("type", v as Form["type"])}>
 								<SelectTrigger id="rec-type">
 									<SelectValue />
 								</SelectTrigger>
@@ -382,10 +417,7 @@ function RecurringDialog({
 						</div>
 						<div className="space-y-2">
 							<Label htmlFor="rec-period">Period</Label>
-							<Select
-								value={form.period}
-								onValueChange={(v) => set("period", v as Form["period"])}
-							>
+							<Select value={form.period} onValueChange={(v) => set("period", v as Form["period"])}>
 								<SelectTrigger id="rec-period">
 									<SelectValue />
 								</SelectTrigger>
@@ -411,10 +443,7 @@ function RecurringDialog({
 						</div>
 						<div className="space-y-2">
 							<Label htmlFor="rec-currency">Currency</Label>
-							<Select
-								value={form.currency}
-								onValueChange={(v) => set("currency", v)}
-							>
+							<Select value={form.currency} onValueChange={(v) => set("currency", v)}>
 								<SelectTrigger id="rec-currency">
 									<SelectValue />
 								</SelectTrigger>
@@ -452,7 +481,7 @@ function RecurringDialog({
 					<div className="space-y-2">
 						<Label htmlFor="rec-tags">Tags</Label>
 						<TagInput
-						id="rec-tags"
+							id="rec-tags"
 							value={form.tags}
 							onChange={(tags) => set("tags", tags)}
 							suggestions={tagSuggestions}
@@ -467,9 +496,7 @@ function RecurringDialog({
 							onChange={(accountId) => set("accountId", accountId)}
 							allowDefault={!edit}
 						/>
-						<p className="text-xs text-muted-foreground">
-							Applied when auto-posting.
-						</p>
+						<p className="text-xs text-muted-foreground">Applied when auto-posting.</p>
 					</div>
 					<DialogFooter>
 						<DialogClose asChild>

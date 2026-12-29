@@ -5,10 +5,10 @@ const source = (path: string) => readFileSync(path, "utf8");
 
 describe("financial terminology in user-facing copy", () => {
 	it("groups search results under Limits without changing the destination", () => {
-		const palette = source("components/shared/command-palette.tsx");
-		expect(palette).toContain('group: "Limits"');
-		expect(palette).toContain('onSelect: goTo("/budgets")');
-		expect(palette).not.toContain('group: "Budgets"');
+		const palette = source("app/api/search/route.ts");
+		expect(palette).toContain('group("Limits", "/budgets"');
+
+		expect(palette).not.toContain('group("Budgets"');
 	});
 
 	it("uses limit terminology in page warnings and delete feedback", () => {
@@ -41,9 +41,7 @@ describe("financial terminology in user-facing copy", () => {
 		expect(assistant).toContain('getBudgets: "limits"');
 		expect(assistant).toContain('createBudget: "limit"');
 		expect(assistant).toContain('"Am I over any limit?"');
-		expect(assistant).toContain(
-			'placeholder="Ask about your spending, limits, tasks…"',
-		);
+		expect(assistant).toContain('placeholder="Ask about your spending, limits, tasks…"');
 		expect(assistant).toContain('"What\'s my net worth?"');
 	});
 
@@ -51,9 +49,7 @@ describe("financial terminology in user-facing copy", () => {
 		const prompt = source("app/api/chat/route.ts");
 		const tools = source("lib/ai/tools.ts");
 		expect(prompt).toContain("data: expenses, limits, subscriptions");
-		expect(prompt).toContain(
-			"accounting (financial accounts, savings goals, and net worth)",
-		);
+		expect(prompt).toContain("accounting (financial accounts, savings goals, and net worth)");
 		expect(tools).toContain("List the user's limits (monthly spending caps)");
 		expect(tools).toContain("Create a monthly limit: a spending cap");
 		expect(tools).toContain("financial accounts from Accounting");

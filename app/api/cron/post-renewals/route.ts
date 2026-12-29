@@ -23,7 +23,10 @@ async function handler(req: Request) {
 	const renewals = await postDueRenewals();
 	const recurring = await postDueRecurring();
 	const netWorth = await captureNetWorthSnapshots();
-	return NextResponse.json({ renewals, recurring, netWorth });
+	return NextResponse.json(
+		{ renewals, recurring, netWorth },
+		{ status: renewals.failed.length || recurring.failed.length ? 207 : 200 },
+	);
 }
 
 export const GET = route(handler);

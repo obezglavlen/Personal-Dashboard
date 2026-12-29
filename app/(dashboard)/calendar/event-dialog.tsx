@@ -82,12 +82,12 @@ function fromOccurrence(o: Occurrence): Form {
 		allDay: o.allDay,
 		date: o.allDay ? o.start.slice(0, 10) : dateInput(start),
 		time: o.allDay ? "09:00" : timeInput(start),
-		endDate: end ? (o.allDay ? o.end?.slice(0, 10) ?? "" : dateInput(end)) : "",
+		endDate: end ? (o.allDay ? (o.end?.slice(0, 10) ?? "") : dateInput(end)) : "",
 		endTime: end && !o.allDay ? timeInput(end) : "",
 		location: o.location ?? "",
 		description: o.description ?? "",
 		recurrence: o.recurrence,
-		recurrenceEnd: o.recurrenceEnd ? dateInput(new Date(o.recurrenceEnd)) : "",
+		recurrenceEnd: o.recurrenceEnd ? o.recurrenceEnd.slice(0, 10) : "",
 		reminder: o.reminderMinutes == null ? "none" : String(o.reminderMinutes),
 		tags: o.tags,
 	};
@@ -136,9 +136,7 @@ export function EventDialog({
 
 		let endAt: string | null = null;
 		if (!form.allDay && form.endTime) {
-			endAt = new Date(
-				`${form.endDate || form.date}T${form.endTime}`,
-			).toISOString();
+			endAt = new Date(`${form.endDate || form.date}T${form.endTime}`).toISOString();
 		} else if (form.allDay && form.endDate && form.endDate !== form.date) {
 			endAt = new Date(`${form.endDate}T00:00:00.000Z`).toISOString();
 		}
@@ -190,10 +188,7 @@ export function EventDialog({
 		if (!editing) return;
 		setBusy(true);
 		try {
-			const target =
-				editing.recurring && editing.masterId
-					? editing.masterId
-					: editing.eventId;
+			const target = editing.recurring && editing.masterId ? editing.masterId : editing.eventId;
 			const qs =
 				editing.recurring && editing.masterId
 					? `?scope=${scope}&occurrenceStart=${encodeURIComponent(editing.occurrenceStart)}`
@@ -232,9 +227,7 @@ export function EventDialog({
 						<DialogTitle>
 							{isDelete ? "Delete recurring event" : "Edit recurring event"}
 						</DialogTitle>
-						<DialogDescription>
-							Apply this {isDelete ? "deletion" : "change"} to:
-						</DialogDescription>
+						<DialogDescription>Apply this {isDelete ? "deletion" : "change"} to:</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-2">
 						{SCOPE_LABELS.map((s) => (
@@ -251,12 +244,7 @@ export function EventDialog({
 						))}
 					</div>
 					<DialogFooter>
-						<Button
-							type="button"
-							variant="ghost"
-							disabled={busy}
-							onClick={() => setScopeFor(null)}
-						>
+						<Button type="button" variant="ghost" disabled={busy} onClick={() => setScopeFor(null)}>
 							Back
 						</Button>
 					</DialogFooter>
@@ -286,10 +274,7 @@ export function EventDialog({
 						/>
 					</div>
 
-					<label
-						htmlFor="ev-allday"
-						className="flex items-center gap-2 text-sm"
-					>
+					<label htmlFor="ev-allday" className="flex items-center gap-2 text-sm">
 						<input
 							id="ev-allday"
 							type="checkbox"
@@ -381,10 +366,7 @@ export function EventDialog({
 
 					<div className="space-y-2">
 						<Label htmlFor="ev-reminder">Reminder (Telegram)</Label>
-						<Select
-							value={form.reminder}
-							onValueChange={(v) => set("reminder", v)}
-						>
+						<Select value={form.reminder} onValueChange={(v) => set("reminder", v)}>
 							<SelectTrigger id="ev-reminder">
 								<SelectValue />
 							</SelectTrigger>
@@ -397,8 +379,8 @@ export function EventDialog({
 							</SelectContent>
 						</Select>
 						<p className="text-xs text-muted-foreground">
-							Reminders arrive in your daily Telegram digest once the lead time
-							is reached. Set it up in Settings → Notifications.
+							The daily Telegram digest previews upcoming events. Timed alerts require a reminder
+							scheduler. Set up Telegram in Settings → Notifications.
 						</p>
 					</div>
 

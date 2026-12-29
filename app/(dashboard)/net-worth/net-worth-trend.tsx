@@ -11,13 +11,7 @@ import {
 	YAxis,
 } from "recharts";
 import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatMoney } from "@/lib/format";
 import { useCurrency } from "@/lib/hooks/use-currency";
 import { useHistoricalRates } from "@/lib/hooks/use-historical-rates";
@@ -33,10 +27,7 @@ const RANGES = [
 	{ label: "All", days: 0 },
 ];
 
-const MONTHS = [
-	"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-	"Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function label(iso: string, longRange: boolean): string {
 	const d = new Date(iso);
@@ -58,23 +49,16 @@ export function NetWorthTrend() {
 		// T00:00Z); a wall-clock Date.now() would drop the oldest expected day for
 		// most of the day. `days - 1` keeps exactly `days` calendar days inclusive.
 		const now = new Date();
-		const todayUTC = Date.UTC(
-			now.getUTCFullYear(),
-			now.getUTCMonth(),
-			now.getUTCDate(),
-		);
+		const todayUTC = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
 		const cutoff = range.days ? todayUTC - (range.days - 1) * 86_400_000 : 0;
-		const rows = items.filter(
-			(s) => range.days === 0 || new Date(s.date).getTime() >= cutoff,
-		);
+		const rows = items.filter((s) => range.days === 0 || new Date(s.date).getTime() >= cutoff);
 		// Label granularity follows the *actual* span of the kept rows (items are
 		// oldest-first from the API), not the selected preset. Picking "1Y"/"All"
 		// while only a couple weeks of history exists then still shows day labels
 		// ("Jul 6") instead of collapsing every point to the same "Jul '26".
 		const spanDays =
 			rows.length > 1
-				? (new Date(rows[rows.length - 1].date).getTime() -
-						new Date(rows[0].date).getTime()) /
+				? (new Date(rows[rows.length - 1].date).getTime() - new Date(rows[0].date).getTime()) /
 					86_400_000
 				: 0;
 		const longRange = spanDays > 90;
@@ -89,9 +73,7 @@ export function NetWorthTrend() {
 			<CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
 				<div>
 					<CardTitle>Net worth over time</CardTitle>
-					<CardDescription>
-						Daily snapshots, valued at each day's rate ({currency})
-					</CardDescription>
+					<CardDescription>Daily snapshots, valued at each day's rate ({currency})</CardDescription>
 				</div>
 				<div className="flex flex-wrap gap-1">
 					{RANGES.map((r, i) => (
@@ -107,18 +89,17 @@ export function NetWorthTrend() {
 				</div>
 			</CardHeader>
 			<CardContent>
-				{data.length < 2 ? (
+				{data.some((row) => !Number.isFinite(row.value)) ? (
+					<p>Trend unavailable · Missing exchange rates</p>
+				) : data.length < 2 ? (
 					<p className="py-12 text-center text-sm text-muted-foreground">
-						Not enough history yet — a snapshot is recorded each day, so the
-						trend fills in over the coming days.
+						Not enough history yet — a snapshot is recorded each day, so the trend fills in over the
+						coming days.
 					</p>
 				) : (
 					<div className="h-72 w-full">
 						<ResponsiveContainer width="100%" height="100%">
-							<AreaChart
-								data={data}
-								margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-							>
+							<AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
 								<defs>
 									<linearGradient id="nw-fill" x1="0" y1="0" x2="0" y2="1">
 										<stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.4} />

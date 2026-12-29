@@ -5,13 +5,10 @@ import { useMemo, useState } from "react";
 import useSWR from "swr";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { useResource } from "@/lib/hooks/use-resource";
+import { nextRenewal, type Period } from "@/lib/recurring-dates";
 import { fetcher } from "@/lib/api-client";
-import {
-	dayKey,
-	fmtDayHeading,
-	fmtTime,
-	relativeDay,
-} from "@/lib/calendar/display";
+import { dayKey, fmtDayHeading, fmtTime, relativeDay } from "@/lib/calendar/display";
 import type { Occurrence } from "@/lib/calendar/expand";
 import { cn } from "@/lib/utils";
 import { EventDialog } from "./event-dialog";
@@ -28,13 +25,18 @@ function keyOf(d: Date) {
 }
 
 /** Group occurrences (already sorted by start) into a day-keyed map. */
-function groupByDay(occs: Occurrence[]): Map<string, Occurrence[]> {
+function groupByDay(occs: Occurrence[], from: string, to: string): Map<string, Occurrence[]> {
 	const map = new Map<string, Occurrence[]>();
 	for (const o of occs) {
-		const k = dayKey(o.start, o.allDay);
-		const arr = map.get(k);
-		if (arr) arr.push(o);
-		else map.set(k, [o]);
+		const first = dayKey(o.start, o.allDay);
+		const last = dayKey(o.end ?? o.start, o.allDay);
+		const end = Math.min(Date.parse(last), Date.parse(to));
+		for (let date = Math.max(Date.parse(first), Date.parse(from)); date <= end; date += 86400000) {
+			const k = new Date(date).toISOString().slice(0, 10);
+			const arr = map.get(k);
+			if (arr) arr.push(o);
+			else map.set(k, [o]);
+		}
 	}
 	return map;
 }
@@ -59,8 +61,8 @@ export function CalendarClient() {
 		return {
 			cells,
 			month,
-			from: new Date(year, month, 1 - offset, 0, 0, 0, 0).toISOString(),
-			to: new Date(year, month, 1 - offset + 41, 23, 59, 59, 999).toISOString(),
+			from: new Date(year, month, 1 - offset - 1, 0, 0, 0, 0).toISOString(),
+			to: new Date(year, month, 1 - offset + 42, 23, 59, 59, 999).toISOString(),
 		};
 	}, [cursor]);
 
@@ -68,7 +70,7 @@ export function CalendarClient() {
 	const agenda = useMemo(() => {
 		const n = new Date();
 		return {
-			from: new Date(n.getFullYear(), n.getMonth(), n.getDate()).toISOString(),
+			from: new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1).toISOString(),
 			to: new Date(
 				n.getFullYear(),
 				n.getMonth(),
@@ -89,27 +91,75 @@ export function CalendarClient() {
 		view === "agenda"
 			? `/api/calendar/occurrences?from=${encodeURIComponent(agenda.from)}&to=${encodeURIComponent(agenda.to)}`
 			: null;
-	const { data: monthOccs, mutate: mutateMonth } = useSWR<Occurrence[]>(
-		monthUrl,
-		fetcher,
-	);
-	const { data: agendaOccs, mutate: mutateAgenda } = useSWR<Occurrence[]>(
-		agendaUrl,
-		fetcher,
-	);
+	const { data: monthOccs, mutate: mutateMonth } = useSWR<Occurrence[]>(monthUrl, fetcher);
+	const { data: agendaOccs, mutate: mutateAgenda } = useSWR<Occurrence[]>(agendaUrl, fetcher);
 	const revalidate = () => {
 		mutateMonth();
 		mutateAgenda();
 	};
 
-	const byDay = useMemo(() => groupByDay(monthOccs ?? []), [monthOccs]);
-	const agendaGroups = useMemo(
-		() =>
-			[...groupByDay(agendaOccs ?? []).entries()].sort((a, b) =>
-				a[0] < b[0] ? -1 : 1,
-			),
-		[agendaOccs],
+	const tasks = useResource<{ id: string; title: string; status: string; dueDate: string | null }>(
+		"/api/tasks",
 	);
+	type Payment = {
+		id: string;
+		name: string;
+		startDate: string;
+		endDate?: string | null;
+		period: Period;
+		type?: string;
+	};
+	const subs = useResource<Payment>("/api/subscriptions");
+	const recurring = useResource<Payment>("/api/recurring");
+	const links = useMemo(() => {
+		const rows = tasks.items
+			.filter((t) => t.dueDate && t.status !== "done")
+			.map((t) => ({
+				key: "task-" + t.id,
+				date: t.dueDate!.slice(0, 10),
+				title: t.title,
+				href: "/tasks?id=" + t.id,
+			}));
+		for (const schedule of [...subs.items, ...recurring.items]) {
+			const date = nextRenewal(schedule.startDate, schedule.period);
+			if (schedule.endDate && date > new Date(schedule.endDate)) continue;
+			rows.push({
+				key: "payment-" + schedule.id,
+				date: date.toISOString().slice(0, 10),
+				title: schedule.name,
+				href: (schedule.type ? "/recurring" : "/subscriptions") + "?id=" + schedule.id,
+			});
+		}
+		return rows;
+	}, [tasks.items, subs.items, recurring.items]);
+	const byDay = useMemo(
+		() => groupByDay(monthOccs ?? [], keyOf(grid.cells[0]), keyOf(grid.cells[41])),
+		[monthOccs, grid],
+	);
+	const agendaGroups = useMemo(() => {
+		const first = keyOf(new Date());
+		const last = keyOf(new Date(agenda.to));
+		const groups = groupByDay(agendaOccs ?? [], first, last);
+		for (const row of links)
+			if (row.date >= first && row.date <= last && !groups.has(row.date)) groups.set(row.date, []);
+		return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+	}, [agendaOccs, agenda, links]);
+
+	function linkedItems(day: string) {
+		return links
+			.filter((r) => r.date === day)
+			.map((row) => (
+				<li key={row.key}>
+					<a
+						href={row.href}
+						className="block truncate rounded bg-muted px-1 py-1 text-xs underline"
+						onClick={(e) => e.stopPropagation()}
+					>
+						{row.title}
+					</a>
+				</li>
+			));
+	}
 
 	function openCreate(dateKey?: string) {
 		setEditing(null);
@@ -132,9 +182,7 @@ export function CalendarClient() {
 		<div className="space-y-4 sm:space-y-6">
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 				<div className="flex flex-col gap-1">
-					<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-						Calendar
-					</h1>
+					<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Calendar</h1>
 					<p className="text-sm text-muted-foreground sm:text-base">
 						Your events, reminders and recurring plans.
 					</p>
@@ -173,9 +221,7 @@ export function CalendarClient() {
 									variant="outline"
 									size="sm"
 									aria-label="Previous month"
-									onClick={() =>
-										setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))
-									}
+									onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))}
 								>
 									<ChevronLeft className="h-4 w-4" />
 								</Button>
@@ -193,9 +239,7 @@ export function CalendarClient() {
 									variant="outline"
 									size="sm"
 									aria-label="Next month"
-									onClick={() =>
-										setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))
-									}
+									onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))}
 								>
 									<ChevronRight className="h-4 w-4" />
 								</Button>
@@ -234,9 +278,7 @@ export function CalendarClient() {
 										}}
 										className={cn(
 											"flex min-h-20 cursor-pointer flex-col gap-1 rounded-md border border-transparent p-1 text-left hover:border-border sm:min-h-24",
-											inMonth
-												? "bg-muted/30"
-												: "bg-transparent text-muted-foreground/50",
+											inMonth ? "bg-muted/30" : "bg-transparent text-muted-foreground/50",
 										)}
 									>
 										<span
@@ -248,6 +290,7 @@ export function CalendarClient() {
 											{cell.getDate()}
 										</span>
 										<div className="flex flex-col gap-0.5">
+											<ul>{linkedItems(k)}</ul>
 											{items.slice(0, 3).map((o) => (
 												<button
 													type="button"
@@ -291,11 +334,10 @@ export function CalendarClient() {
 							<div key={k} className="space-y-2">
 								<div className="flex items-baseline gap-2">
 									<h3 className="text-sm font-semibold">{fmtDayHeading(k)}</h3>
-									<span className="text-xs text-muted-foreground">
-										{relativeDay(k)}
-									</span>
+									<span className="text-xs text-muted-foreground">{relativeDay(k)}</span>
 								</div>
 								<ul className="space-y-2">
+									{linkedItems(k)}
 									{items.map((o) => (
 										<li key={o.key}>
 											<button
@@ -308,13 +350,9 @@ export function CalendarClient() {
 														{o.allDay ? "All day" : fmtTime(o.start)}
 													</div>
 													<div className="min-w-0">
-														<p className="truncate text-sm font-medium">
-															{o.title}
-														</p>
+														<p className="truncate text-sm font-medium">{o.title}</p>
 														{o.location && (
-															<p className="truncate text-xs text-muted-foreground">
-																{o.location}
-															</p>
+															<p className="truncate text-xs text-muted-foreground">{o.location}</p>
 														)}
 													</div>
 												</div>

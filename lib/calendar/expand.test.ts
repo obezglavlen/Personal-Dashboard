@@ -28,9 +28,7 @@ const starts = (rows: CalendarEventRow[]) =>
 
 describe("expandEvents", () => {
 	it("includes a single event in range and excludes one outside it", () => {
-		expect(starts([row({ startAt: "2026-07-10T09:00:00.000Z" })])).toEqual([
-			"2026-07-10T09:00",
-		]);
+		expect(starts([row({ startAt: "2026-07-10T09:00:00.000Z" })])).toEqual(["2026-07-10T09:00"]);
 		expect(starts([row({ startAt: "2026-09-10T09:00:00.000Z" })])).toEqual([]);
 	});
 
@@ -160,4 +158,11 @@ describe("upcomingReminders", () => {
 		expect(items[0]?.title).toBe("Standup");
 		expect(items[0]?.start).toBe("2026-07-06T12:00:00.000Z");
 	});
+});
+
+it("includes an ongoing multi-day event that started before the visible window", () => {
+	const rows = [
+		row({ startAt: "2026-06-29T00:00:00Z", endAt: "2026-07-02T00:00:00Z", allDay: true }),
+	];
+	expect(expandEvents(rows, "2026-07-01T00:00:00Z", "2026-07-31T23:59:59Z")).toHaveLength(1);
 });

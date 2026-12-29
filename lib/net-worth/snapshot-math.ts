@@ -12,9 +12,7 @@ export interface BalanceLike {
 }
 
 /** Sum account balances grouped by currency: `{ USD: 1200.5, EUR: -300 }`. */
-export function sumBalancesByCurrency(
-	accounts: BalanceLike[],
-): Record<string, number> {
+export function sumBalancesByCurrency(accounts: BalanceLike[]): Record<string, number> {
 	const out: Record<string, number> = {};
 	for (const a of accounts) {
 		out[a.currency] = (out[a.currency] ?? 0) + a.balance;
@@ -23,8 +21,7 @@ export function sumBalancesByCurrency(
 }
 
 /**
- * Total of a by-currency map converted into `base` at the given rates. Missing
- * rates leave that currency's amount unconverted (see `convertToBase`).
+ * Total of a by-currency map converted into `base` at the given rates. Missing rates make the total unavailable.
  */
 export function netWorthInBase(
 	byCurrency: Record<string, number>,

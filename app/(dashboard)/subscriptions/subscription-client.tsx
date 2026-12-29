@@ -1,9 +1,11 @@
 "use client";
 
 import { Plus, RefreshCw } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { renewalsDue } from "@/lib/recurring-dates";
 import { apiPost } from "@/lib/api-client";
+import { PostingPreview } from "@/components/shared/posting-preview";
 import { AccountSelect } from "@/components/shared/account-select";
 import { CardActions } from "@/components/shared/card-actions";
 import { Button } from "@/components/ui/button";
@@ -28,7 +30,7 @@ import {
 } from "@/components/ui/select";
 import { TagInput } from "@/components/ui/tag-input";
 import { CURRENCIES, currencyLabel } from "@/lib/currencies";
-import { convertToBase, formatMoney } from "@/lib/format";
+import { convertToBase, formatMoney, displayTotal } from "@/lib/format";
 import { useAllTags } from "@/lib/hooks/use-all-tags";
 import { useCurrency } from "@/lib/hooks/use-currency";
 import { useRates } from "@/lib/hooks/use-rates";
@@ -45,6 +47,7 @@ export type Subscription = {
 	autoExpense: boolean;
 	accountId: string | null;
 	createdAt: string;
+	lastPostedAt: string | null;
 };
 
 type Form = {
@@ -90,12 +93,7 @@ function convert(perMonthPrice: number, mode: ViewMode): number {
 }
 
 function cumulativeSpend(s: Subscription, asOf: Date): number {
-	const start = new Date(s.startDate);
-	if (asOf < start) return 0;
-	const ms = asOf.getTime() - start.getTime();
-	const monthsElapsed = ms / (1000 * 60 * 60 * 24 * 30.4375);
-	const pm = perMonth(s);
-	return Math.max(0, pm * monthsElapsed);
+	return renewalsDue(s.startDate, s.period, null, asOf).length * s.price;
 }
 
 function viewLabel(mode: ViewMode): string {
@@ -113,6 +111,7 @@ function viewLabel(mode: ViewMode): string {
 
 export function SubscriptionClient() {
 	const {
+		error,
 		items: subs,
 		isLoading,
 		create,
@@ -124,6 +123,7 @@ export function SubscriptionClient() {
 	const { rates } = useRates(currency);
 	const [open, setOpen] = useState(false);
 	const [posting, setPosting] = useState(false);
+	const [preview, setPreview] = useState<Subscription | null>(null);
 	const [form, setForm] = useState<Form>(EMPTY);
 	const [editId, setEditId] = useState<string | null>(null);
 
@@ -153,42 +153,55 @@ export function SubscriptionClient() {
 		setOpen(true);
 	}
 
+	useEffect(() => {
+		const url = new URL(window.location.href);
+		const id = url.searchParams.get("id");
+		const selected = subs.find((row) => row.id === id);
+		if (selected) {
+			openEdit(selected);
+			url.searchParams.delete("id");
+			window.history.replaceState(null, "", url);
+		}
+	}, [subs]);
 	async function toggleAuto(s: Subscription) {
 		try {
-			await update(s.id, { autoExpense: !s.autoExpense });
+			if (!s.autoExpense) {
+				setPreview(s);
+				return;
+			}
+			await update(s.id, { autoExpense: false });
 		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Failed to update subscription",
-			);
+			toast.error(err instanceof Error ? err.message : "Failed to update subscription");
 		}
 	}
 
 	async function postDue() {
 		setPosting(true);
 		try {
-			const r = await apiPost<{ posted: number }>(
+			const r = await apiPost<{ posted: number; failed: { name: string; message: string }[] }>(
 				"/api/subscriptions/post-due",
 				{},
 			);
 			await mutate();
-			toast.success(
-				r.posted > 0
-					? `Posted ${r.posted} renewal${r.posted === 1 ? "" : "s"} to Expenses`
-					: "No renewals due",
-			);
+			if (r.failed.length)
+				toast.error(
+					`Posted ${r.posted}. ${r.failed.map((f) => f.name + " · " + f.message).join("; ")}`,
+				);
+			else
+				toast.success(
+					r.posted > 0
+						? `Posted ${r.posted} renewal${r.posted === 1 ? "" : "s"} to Expenses`
+						: "No renewals due",
+				);
 		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Failed to post renewals",
-			);
+			toast.error(err instanceof Error ? err.message : "Failed to post renewals");
 		} finally {
 			setPosting(false);
 		}
 	}
 	const [sort, setSort] = useState<SortKey>("cost-desc");
 	const [view, setView] = useState<ViewMode>("monthly");
-	const [asOf, setAsOf] = useState<string>(
-		new Date().toISOString().slice(0, 10),
-	);
+	const [asOf, setAsOf] = useState<string>(new Date().toISOString().slice(0, 10));
 
 	async function onSubmit(e: React.FormEvent) {
 		e.preventDefault();
@@ -215,9 +228,7 @@ export function SubscriptionClient() {
 		try {
 			await remove(id);
 		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Failed to delete subscription",
-			);
+			toast.error(err instanceof Error ? err.message : "Failed to delete subscription");
 		}
 	}
 
@@ -228,27 +239,29 @@ export function SubscriptionClient() {
 				case "name-asc":
 					return a.name.localeCompare(b.name);
 				case "cost-asc":
-					return a.price - b.price;
+					return (
+						convertToBase(a.price, a.currency, currency, rates) -
+						convertToBase(b.price, b.currency, currency, rates)
+					);
 				case "date-desc":
 					return b.createdAt.localeCompare(a.createdAt);
 				case "cost-desc":
 				default:
-					return b.price - a.price;
+					return (
+						convertToBase(b.price, b.currency, currency, rates) -
+						convertToBase(a.price, a.currency, currency, rates)
+					);
 			}
 		});
-	}, [subs, sort]);
+	}, [subs, sort, currency, rates]);
 
 	const monthly = sorted.filter((s) => s.period === "monthly");
 	const annual = sorted.filter((s) => s.period === "annual");
 
 	// Convert each subscription's amount from its own currency into the global
 	// currency before summing, so mixed-currency totals are correct.
-	const toBase = (amount: number, from: string) =>
-		convertToBase(amount, from, currency, rates);
-	const totalMonthly = sorted.reduce(
-		(sum, s) => sum + toBase(perMonth(s), s.currency),
-		0,
-	);
+	const toBase = (amount: number, from: string) => convertToBase(amount, from, currency, rates);
+	const totalMonthly = sorted.reduce((sum, s) => sum + toBase(perMonth(s), s.currency), 0);
 	const totalAtView = convert(totalMonthly, view);
 	const asOfDate = new Date(asOf);
 	const cumulative = sorted.reduce(
@@ -257,16 +270,23 @@ export function SubscriptionClient() {
 	);
 	const isFuture = asOfDate.getTime() > Date.now();
 
-	if (isLoading)
-		return <p className="text-sm text-muted-foreground">Loading…</p>;
 	if (!subs) return null;
 
+	if (error) return <p role="alert">Could not load subscriptions.</p>;
+	if (isLoading) return <p>Loading subscriptions…</p>;
 	return (
 		<div className="space-y-4 sm:space-y-6">
+			{preview && (
+				<PostingPreview
+					schedule={preview}
+					close={() => setPreview(null)}
+					enable={async (postingChoice) => {
+						await update(preview.id, { autoExpense: true, postingChoice });
+					}}
+				/>
+			)}
 			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-					Subscriptions
-				</h1>
+				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Subscriptions</h1>
 				<p className="text-sm text-muted-foreground sm:text-base">
 					Track recurring expenses and see past or projected spend.
 				</p>
@@ -279,9 +299,7 @@ export function SubscriptionClient() {
 						disabled={posting}
 						className="w-full sm:w-auto"
 					>
-						<RefreshCw
-							className={`mr-2 h-4 w-4 ${posting ? "animate-spin" : ""}`}
-						/>
+						<RefreshCw className={`mr-2 h-4 w-4 ${posting ? "animate-spin" : ""}`} />
 						{posting ? "Posting…" : "Post due now"}
 					</Button>
 				)}
@@ -297,9 +315,7 @@ export function SubscriptionClient() {
 				>
 					<DialogContent>
 						<DialogHeader>
-							<DialogTitle>
-								{editId ? "Edit Subscription" : "New Subscription"}
-							</DialogTitle>
+							<DialogTitle>{editId ? "Edit Subscription" : "New Subscription"}</DialogTitle>
 							<DialogDescription>Track a recurring expense.</DialogDescription>
 						</DialogHeader>
 						<form onSubmit={onSubmit} className="space-y-4">
@@ -322,18 +338,14 @@ export function SubscriptionClient() {
 										min="0"
 										required
 										value={form.price}
-										onChange={(e) =>
-											setForm({ ...form, price: e.target.value })
-										}
+										onChange={(e) => setForm({ ...form, price: e.target.value })}
 									/>
 								</div>
 								<div className="space-y-2">
 									<Label>Period</Label>
 									<Select
 										value={form.period}
-										onValueChange={(v) =>
-											setForm({ ...form, period: v as Form["period"] })
-										}
+										onValueChange={(v) => setForm({ ...form, period: v as Form["period"] })}
 									>
 										<SelectTrigger>
 											<SelectValue />
@@ -370,9 +382,7 @@ export function SubscriptionClient() {
 										id="sub-start"
 										type="date"
 										value={form.startDate}
-										onChange={(e) =>
-											setForm({ ...form, startDate: e.target.value })
-										}
+										onChange={(e) => setForm({ ...form, startDate: e.target.value })}
 									/>
 								</div>
 							</div>
@@ -394,9 +404,7 @@ export function SubscriptionClient() {
 									onChange={(accountId) => setForm({ ...form, accountId })}
 									allowDefault={!editId}
 								/>
-								<p className="text-xs text-muted-foreground">
-									Used when auto-posting renewals.
-								</p>
+								<p className="text-xs text-muted-foreground">Used when auto-posting renewals.</p>
 							</div>
 							<DialogFooter>
 								<DialogClose asChild>
@@ -415,9 +423,7 @@ export function SubscriptionClient() {
 			<Card>
 				<CardContent className="flex flex-col gap-3 pt-6 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-4">
 					<div>
-						<p className="text-xs text-muted-foreground sm:text-sm">
-							Total per {viewLabel(view)}
-						</p>
+						<p className="text-xs text-muted-foreground sm:text-sm">Total per {viewLabel(view)}</p>
 						<p className="text-2xl font-bold tabular-nums sm:text-3xl">
 							{formatMoney(totalAtView, currency)}
 						</p>
@@ -427,11 +433,20 @@ export function SubscriptionClient() {
 							{isFuture ? "Projected spend by" : "Spent as of"} {asOf}
 						</p>
 						<p className="text-2xl font-bold tabular-nums sm:text-3xl">
-							{formatMoney(cumulative, currency)}
+							{displayTotal(
+								cumulative,
+								currency,
+								sorted.map((s) => ({ amount: cumulativeSpend(s, asOfDate), currency: s.currency })),
+							)}
 						</p>
 					</div>
 					<p className="text-xs text-muted-foreground sm:text-sm">
-						Monthly equivalent: {formatMoney(totalMonthly, currency)}
+						Monthly equivalent:{" "}
+						{displayTotal(
+							totalMonthly,
+							currency,
+							sorted.map((s) => ({ amount: perMonth(s), currency: s.currency })),
+						)}
 					</p>
 				</CardContent>
 			</Card>
@@ -521,8 +536,8 @@ function Group({
 	items: Subscription[];
 	view: ViewMode;
 	onDelete: (id: string) => void;
-		onToggleAuto: (s: Subscription) => void;
-		onEdit: (s: Subscription) => void;
+	onToggleAuto: (s: Subscription) => void;
+	onEdit: (s: Subscription) => void;
 	baseCurrency: string;
 	rates: Record<string, number>;
 }) {
@@ -543,23 +558,22 @@ function Group({
 						<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
 							<CardTitle className="text-sm">{s.name}</CardTitle>
 							<CardActions
-									auto={s.autoExpense}
-									onEdit={() => onEdit(s)}
-									onToggleAuto={() => onToggleAuto(s)}
-									onDelete={() => onDelete(s.id)}
-									editLabel="Edit subscription"
-									deleteLabel="Delete subscription"
-									autoOnTitle="Auto-posting renewals to Expenses"
-									autoOffTitle="Auto-post off"
-								/>
+								auto={s.autoExpense}
+								onEdit={() => onEdit(s)}
+								onToggleAuto={() => onToggleAuto(s)}
+								onDelete={() => onDelete(s.id)}
+								editLabel="Edit subscription"
+								deleteLabel="Delete subscription"
+								autoOnTitle="Auto-posting renewals to Expenses"
+								autoOffTitle="Auto-post off"
+							/>
 						</CardHeader>
 						<CardContent className="pt-0">
 							<p className="text-xs text-muted-foreground">
 								{formatMoney(s.price, s.currency)} / {s.period}
 								{" · "}
 								<span className="font-medium">
-									{formatMoney(convert(perMonth(s), view), s.currency)} /{" "}
-									{viewLabel(view)}
+									{formatMoney(convert(perMonth(s), view), s.currency)} / {viewLabel(view)}
 								</span>
 								{s.tags.length ? ` · ${s.tags.join(", ")}` : ""}
 							</p>
@@ -567,12 +581,7 @@ function Group({
 								<p className="text-xs text-muted-foreground">
 									≈{" "}
 									{formatMoney(
-										convertToBase(
-											convert(perMonth(s), view),
-											s.currency,
-											baseCurrency,
-											rates,
-										),
+										convertToBase(convert(perMonth(s), view), s.currency, baseCurrency, rates),
 										baseCurrency,
 									)}{" "}
 									/ {viewLabel(view)}

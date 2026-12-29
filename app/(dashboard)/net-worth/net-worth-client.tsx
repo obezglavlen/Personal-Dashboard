@@ -24,14 +24,15 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { CURRENCIES, currencyLabel } from "@/lib/currencies";
-import { convertToBase, formatMoney } from "@/lib/format";
+import { convertToBase, formatMoney, displayTotal } from "@/lib/format";
 import { useCurrency } from "@/lib/hooks/use-currency";
 import { useRates } from "@/lib/hooks/use-rates";
 import { useResource } from "@/lib/hooks/use-resource";
 import { ACCOUNT_TYPES } from "@/lib/validations/account";
+import { AccountActions } from "./account-actions";
 import { NetWorthTrend } from "./net-worth-trend";
 
-type Account = {
+export type Account = {
 	id: string;
 	name: string;
 	type: string;
@@ -39,7 +40,8 @@ type Account = {
 	currency: string;
 	isDefault: boolean;
 };
-type Goal = {
+export type Goal = {
+	accountId: string | null;
 	id: string;
 	name: string;
 	target: number;
@@ -58,8 +60,7 @@ export function NetWorthClient() {
 	const [goalOpen, setGoalOpen] = useState(false);
 	const [goalEdit, setGoalEdit] = useState<Goal | null>(null);
 
-	const toBase = (amount: number, from: string) =>
-		convertToBase(amount, from, currency, rates);
+	const toBase = (amount: number, from: string) => convertToBase(amount, from, currency, rates);
 
 	const netWorth = useMemo(
 		() => accounts.items.reduce((s, a) => s + toBase(a.balance, a.currency), 0),
@@ -72,7 +73,7 @@ export function NetWorthClient() {
 		let liabilities = 0;
 		for (const a of accounts.items) {
 			const v = toBase(a.balance, a.currency);
-			if (v >= 0) assets += v;
+			if (a.balance >= 0) assets += v;
 			else liabilities += v;
 		}
 		return { assets, liabilities };
@@ -94,12 +95,12 @@ export function NetWorthClient() {
 		}
 	}
 
+	if (accounts.error || goals.error) return <p role="alert">Could not load Accounting.</p>;
+	if (accounts.isLoading || goals.isLoading) return <p>Loading accounts…</p>;
 	return (
 		<div className="space-y-4 sm:space-y-6">
 			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-					Accounting
-				</h1>
+				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Accounting</h1>
 				<p className="text-sm text-muted-foreground sm:text-base">
 					Track account balances and savings goals. Amounts in {currency}.
 				</p>
@@ -113,7 +114,11 @@ export function NetWorthClient() {
 						<p
 							className={`text-2xl font-bold tabular-nums sm:text-3xl ${netWorth < 0 ? "text-destructive" : ""}`}
 						>
-							{formatMoney(netWorth, currency)}
+							{displayTotal(
+								netWorth,
+								currency,
+								accounts.items.map((a) => ({ amount: a.balance, currency: a.currency })),
+							)}
 						</p>
 					</CardContent>
 				</Card>
@@ -121,22 +126,40 @@ export function NetWorthClient() {
 					<CardContent className="pt-6">
 						<p className="text-xs text-muted-foreground sm:text-sm">Assets</p>
 						<p className="text-2xl font-bold tabular-nums text-green-600 dark:text-green-500 sm:text-3xl">
-							{formatMoney(assets, currency)}
+							{displayTotal(
+								assets,
+								currency,
+								accounts.items
+									.filter((a) => a.balance >= 0)
+									.map((a) => ({ amount: a.balance, currency: a.currency })),
+							)}
 						</p>
 					</CardContent>
 				</Card>
 				<Card>
 					<CardContent className="pt-6">
-						<p className="text-xs text-muted-foreground sm:text-sm">
-							Liabilities
-						</p>
+						<p className="text-xs text-muted-foreground sm:text-sm">Liabilities</p>
 						<p className="text-2xl font-bold tabular-nums text-destructive sm:text-3xl">
-							{formatMoney(liabilities, currency)}
+							{displayTotal(
+								liabilities,
+								currency,
+								accounts.items
+									.filter((a) => a.balance < 0)
+									.map((a) => ({ amount: a.balance, currency: a.currency })),
+							)}
 						</p>
 					</CardContent>
 				</Card>
 			</div>
 
+			<AccountActions
+				accounts={accounts.items}
+				goals={goals.items}
+				refresh={() => {
+					accounts.mutate();
+					goals.mutate();
+				}}
+			/>
 			{/* Trend */}
 			<NetWorthTrend />
 
@@ -175,9 +198,7 @@ export function NetWorthClient() {
 												</span>
 											)}
 										</div>
-										<p className="mt-1 text-xs capitalize text-muted-foreground">
-											{a.type}
-										</p>
+										<p className="mt-1 text-xs capitalize text-muted-foreground">{a.type}</p>
 										<p
 											className={`mt-2 text-lg font-bold tabular-nums ${a.balance < 0 ? "text-destructive" : ""}`}
 										>
@@ -300,6 +321,7 @@ export function NetWorthClient() {
 				edit={goalEdit}
 				globalCurrency={currency}
 				onSaved={goals.mutate}
+				accounts={accounts.items}
 			/>
 		</div>
 	);
@@ -338,7 +360,7 @@ function AccountDialog({
 		const body = {
 			name,
 			type,
-			balance: balance === "" ? 0 : Number(balance),
+			...(edit ? {} : { balance }),
 			currency,
 			isDefault,
 		};
@@ -390,7 +412,7 @@ function AccountDialog({
 						</div>
 						<div className="space-y-2">
 							<Label htmlFor="acct-currency">Currency</Label>
-							<Select value={currency} onValueChange={setCurrency}>
+							<Select value={currency} onValueChange={setCurrency} disabled={!!edit}>
 								<SelectTrigger id="acct-currency">
 									<SelectValue />
 								</SelectTrigger>
@@ -405,9 +427,10 @@ function AccountDialog({
 						</div>
 					</div>
 					<div className="space-y-2">
-						<Label htmlFor="acct-balance">Balance</Label>
+						<Label htmlFor="acct-balance">{edit ? "Current balance" : "Opening balance"}</Label>
 						<Input
 							id="acct-balance"
+							disabled={!!edit}
 							type="number"
 							step="0.01"
 							required
@@ -417,10 +440,7 @@ function AccountDialog({
 						/>
 					</div>
 					<div className="space-y-1">
-						<label
-							htmlFor="acct-default"
-							className="flex items-center gap-2 text-sm"
-						>
+						<label htmlFor="acct-default" className="flex items-center gap-2 text-sm">
 							<input
 								id="acct-default"
 								type="checkbox"
@@ -449,6 +469,7 @@ function AccountDialog({
 }
 
 function GoalDialog({
+	accounts,
 	open,
 	onOpenChange,
 	edit,
@@ -458,10 +479,12 @@ function GoalDialog({
 	open: boolean;
 	onOpenChange: (v: boolean) => void;
 	edit: Goal | null;
+	accounts: Account[];
 	globalCurrency: string;
 	onSaved: () => void;
 }) {
 	const [name, setName] = useState("");
+	const [accountId, setAccountId] = useState("");
 	const [target, setTarget] = useState("");
 	const [current, setCurrent] = useState("");
 	const [currency, setCurrency] = useState(globalCurrency);
@@ -469,6 +492,7 @@ function GoalDialog({
 	useEffect(() => {
 		if (!open) return;
 		setName(edit?.name ?? "");
+		setAccountId(edit?.accountId ?? "");
 		setTarget(edit ? String(edit.target) : "");
 		setCurrent(edit ? String(edit.current) : "");
 		setCurrency(edit?.currency ?? globalCurrency);
@@ -478,7 +502,8 @@ function GoalDialog({
 		e.preventDefault();
 		const body = {
 			name,
-			target: target === "" ? 0 : Number(target),
+			target,
+			accountId: accountId || null,
 			current: current === "" ? 0 : Number(current),
 			currency,
 		};
@@ -539,7 +564,7 @@ function GoalDialog({
 					</div>
 					<div className="space-y-2">
 						<Label htmlFor="goal-currency">Currency</Label>
-						<Select value={currency} onValueChange={setCurrency}>
+						<Select value={currency} onValueChange={setCurrency} disabled={!!accountId}>
 							<SelectTrigger id="goal-currency">
 								<SelectValue />
 							</SelectTrigger>
@@ -552,6 +577,24 @@ function GoalDialog({
 							</SelectContent>
 						</Select>
 					</div>
+					<Label htmlFor="goal-account">Savings account</Label>
+					<select
+						className="w-full rounded border bg-background p-2"
+						id="goal-account"
+						value={accountId}
+						onChange={(e) => {
+							setAccountId(e.target.value);
+							const account = accounts.find((a) => a.id === e.target.value);
+							if (account) setCurrency(account.currency);
+						}}
+					>
+						<option value="">Manual tracking</option>
+						{accounts.map((a) => (
+							<option key={a.id} value={a.id}>
+								{a.name} · {a.currency}
+							</option>
+						))}
+					</select>
 					<DialogFooter>
 						<DialogClose asChild>
 							<Button type="button" variant="outline">

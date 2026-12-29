@@ -10,17 +10,17 @@
  */
 
 export const WIDGETS = [
-	{ id: "stats", title: "Stat cards" },
 	{ id: "net-worth", title: "Accounting" },
-	{ id: "total-net", title: "Total net" },
-	{ id: "income-expense", title: "Income / Expense chart" },
+	{ id: "upcoming-renewals", title: "Upcoming payments" },
 	{ id: "budget-status", title: "Limit status" },
 	{ id: "last-expenses", title: "Last expenses" },
 	{ id: "last-income", title: "Last income" },
 	{ id: "last-taxes", title: "Last taxes" },
-	{ id: "upcoming-renewals", title: "Upcoming renewals" },
+	{ id: "total-net", title: "Total net" },
+	{ id: "income-expense", title: "Income / Expense chart" },
 	{ id: "due-tasks", title: "Tasks due soon" },
 	{ id: "upcoming-events", title: "Upcoming events" },
+	{ id: "stats", title: "Stat cards" },
 	{ id: "recent-bookmarks", title: "Recent bookmarks" },
 	{ id: "recent-tasks", title: "Recent tasks" },
 ] as const;

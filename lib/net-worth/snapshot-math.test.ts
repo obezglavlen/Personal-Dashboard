@@ -27,9 +27,8 @@ describe("netWorthInBase", () => {
 		expect(netWorthInBase({ USD: 1000, EUR: 900 }, "USD", usd)).toBeCloseTo(2000, 6);
 	});
 
-	it("leaves a currency unconverted when its rate is missing", () => {
-		// JPY has no rate → counted at face value (matches convertToBase fallback).
-		expect(netWorthInBase({ USD: 100, JPY: 50 }, "USD", usd)).toBe(150);
+	it("marks totals unavailable when a rate is missing", () => {
+		expect(netWorthInBase({ USD: 100, JPY: 50 }, "USD", usd)).toBeNaN();
 	});
 
 	it("returns 0 for an empty map", () => {

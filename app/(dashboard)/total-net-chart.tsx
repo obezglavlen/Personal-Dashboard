@@ -12,25 +12,12 @@ import {
 	YAxis,
 } from "recharts";
 import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { convertToBase, formatMoney } from "@/lib/format";
 import { useCurrency } from "@/lib/hooks/use-currency";
 import { useHistoricalRates } from "@/lib/hooks/use-historical-rates";
 import { useResource } from "@/lib/hooks/use-resource";
 import { type CumulativeEntry, cumulativeNet } from "@/lib/reports/cumulative-net";
-
-type TaxRecord = {
-	id: string;
-	date: string;
-	amount: number | null;
-	currency: string | null;
-};
 
 type Income = {
 	id: string;
@@ -59,15 +46,19 @@ const PERIODS: { label: string; unit: "day" | "month"; count: number }[] = [
 	{ label: "6Y", unit: "month", count: 72 },
 ];
 
-export function TotalNetChart() {
-	const { items: records } = useResource<TaxRecord>("/api/tax-records");
+import { chartWindow, isInRange, type DateRange } from "@/lib/reports/range";
+
+export function TotalNetChart({ range }: { range?: DateRange }) {
 	const { items: income } = useResource<Income>("/api/income");
 	const { items: expenses } = useResource<Expense>("/api/expenses");
 	const { currency } = useCurrency();
 	const { ratesForDate } = useHistoricalRates(currency);
 	// Default to 1Y (index into PERIODS).
 	const [periodIdx, setPeriodIdx] = useState(4);
-	const period = PERIODS[periodIdx];
+	const period = useMemo(
+		() => (range ? chartWindow(range) : PERIODS[periodIdx]),
+		[range, periodIdx],
+	);
 
 	// Convert an amount to the display currency at the rate for its own date.
 	const toBase = useCallback(
@@ -78,40 +69,35 @@ export function TotalNetChart() {
 
 	const data = useMemo(() => {
 		const incomeRows: CumulativeEntry[] = (income ?? [])
-			.filter((r) => r.amount != null)
+			.filter((r) => r.amount != null && (!range || isInRange(r.date, range)))
 			.map((r) => ({
 				date: r.date,
 				amount: r.amount as number,
 				currency: r.currency ?? currency,
 			}));
-		// Expenses = tax records + standalone expenses (matches the Net summary
-		// card and the Income vs Expense chart).
 		const expenseRows: CumulativeEntry[] = [
-			...(records ?? [])
-				.filter((r) => r.amount != null)
-				.map((r) => ({
-					date: r.date,
-					amount: r.amount as number,
-					currency: r.currency ?? currency,
+			...expenses
+				.filter((e) => !range || isInRange(e.date, range))
+				.map((e) => ({
+					date: e.date,
+					amount: e.amount,
+					currency: e.currency,
 				})),
-			...(expenses ?? []).map((e) => ({
-				date: e.date,
-				amount: e.amount,
-				currency: e.currency,
-			})),
 		];
 		return cumulativeNet({
-			now: new Date(),
+			now: range ? chartWindow(range).now : new Date(),
 			unit: period.unit,
 			count: period.count,
 			income: incomeRows,
 			expense: expenseRows,
 			convert: toBase,
 		});
-	}, [income, records, expenses, period, currency, toBase]);
+	}, [income, expenses, period, currency, toBase, range]);
 
 	// Cumulative means the last point holds the grand total; if it is all zero,
 	// the whole window is empty.
+	if (data.some((b) => !Number.isFinite(b.income) || !Number.isFinite(b.expense)))
+		return <p role="status">Chart unavailable · Missing exchange rates</p>;
 	const last = data.at(-1);
 	const hasData = !!last && (last.income !== 0 || last.expense !== 0);
 
@@ -124,7 +110,11 @@ export function TotalNetChart() {
 						Cumulative income vs expenses over the selected period ({currency})
 					</CardDescription>
 				</div>
-				<div className="flex flex-wrap gap-1">
+				<div
+					className="flex flex-wrap gap-1"
+					hidden={!!range}
+					style={{ display: range ? "none" : undefined }}
+				>
 					{PERIODS.map((p, i) => (
 						<Button
 							key={p.label}
@@ -145,10 +135,7 @@ export function TotalNetChart() {
 				) : (
 					<div className="h-72 w-full">
 						<ResponsiveContainer width="100%" height="100%">
-							<LineChart
-								data={data}
-								margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-							>
+							<LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
 								<CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
 								<XAxis
 									dataKey="label"
@@ -166,8 +153,7 @@ export function TotalNetChart() {
 										borderRadius: 8,
 										fontSize: 12,
 										padding: "8px 12px",
-										boxShadow:
-											"0 4px 12px rgba(0,0,0,0.15), 0 2px 4px rgba(0,0,0,0.1)",
+										boxShadow: "0 4px 12px rgba(0,0,0,0.15), 0 2px 4px rgba(0,0,0,0.1)",
 									}}
 									labelStyle={{
 										color: "var(--popover-foreground)",

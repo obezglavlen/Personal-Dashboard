@@ -1,6 +1,6 @@
 import { serializeCalendarEvent } from "@/lib/api/resources";
 import { currentMonthRange } from "@/lib/budget";
-import { type CalendarEventRow, upcomingReminders } from "@/lib/calendar/expand";
+import { type CalendarEventRow, expandEvents } from "@/lib/calendar/expand";
 import { prisma } from "@/lib/db";
 import { getRates } from "@/lib/rates";
 import type { Period } from "@/lib/subscriptions";
@@ -16,9 +16,7 @@ import { buildDigest, type DigestData } from "./digest";
  *
  * @param userId restrict to one user, or omit to process every linked user (cron).
  */
-export async function sendDailyDigests(
-	userId?: string,
-): Promise<{ sent: number; users: number }> {
+export async function sendDailyDigests(userId?: string): Promise<{ sent: number; users: number }> {
 	const now = new Date();
 	const { start, end } = currentMonthRange(now);
 
@@ -36,41 +34,32 @@ export async function sendDailyDigests(
 		try {
 			const displayCurrency = s.currency || "USD";
 
-			const [
-				subs,
-				budgets,
-				expenses,
-				tasks,
-				calendarRows,
-				allExpenses,
-				income,
-				taxRecords,
-				rates,
-			] = await Promise.all([
-				prisma.subscription.findMany({ where: { userId: s.userId } }),
-				prisma.budget.findMany({ where: { userId: s.userId } }),
-				prisma.expense.findMany({
-					where: { userId: s.userId, date: { gte: start, lt: end } },
-				}),
-				prisma.task.findMany({
-					where: {
-						userId: s.userId,
-						status: { not: "done" },
-						dueDate: { not: null },
-					},
-				}),
-				prisma.calendarEvent.findMany({ where: { userId: s.userId } }),
-				// All-time rows for the cumulative Total-net figure.
-				prisma.expense.findMany({ where: { userId: s.userId } }),
-				prisma.income.findMany({ where: { userId: s.userId } }),
-				prisma.taxRecord.findMany({ where: { userId: s.userId } }),
-				getRates(displayCurrency),
-			]);
+			const [subs, budgets, expenses, tasks, calendarRows, allExpenses, income, rates] =
+				await Promise.all([
+					prisma.subscription.findMany({ where: { userId: s.userId } }),
+					prisma.budget.findMany({ where: { userId: s.userId } }),
+					prisma.expense.findMany({
+						where: { userId: s.userId, date: { gte: start, lt: end, lte: now } },
+					}),
+					prisma.task.findMany({
+						where: {
+							userId: s.userId,
+							status: { not: "done" },
+							dueDate: { not: null },
+						},
+					}),
+					prisma.calendarEvent.findMany({ where: { userId: s.userId } }),
+					// All-time rows for the cumulative Total-net figure.
+					prisma.expense.findMany({ where: { userId: s.userId } }),
+					prisma.income.findMany({ where: { userId: s.userId } }),
+					getRates(displayCurrency),
+				]);
 
-			const events = upcomingReminders(
+			const events = expandEvents(
 				calendarRows.map(serializeCalendarEvent) as CalendarEventRow[],
-				now,
-			);
+				now.toISOString(),
+				new Date(now.getTime() + 86400000).toISOString(),
+			).filter((e) => e.reminderMinutes !== null && new Date(e.start) >= now);
 
 			const data: DigestData = {
 				subscriptions: subs.map((x) => ({
@@ -105,20 +94,11 @@ export async function sendDailyDigests(
 						amount: Number(r.amount),
 						currency: r.currency,
 					})),
-				netExpenses: [
-					...allExpenses.map((e) => ({
-						date: e.date.toISOString(),
-						amount: Number(e.amount),
-						currency: e.currency,
-					})),
-					...taxRecords
-						.filter((r) => r.amount != null)
-						.map((r) => ({
-							date: r.date.toISOString(),
-							amount: Number(r.amount),
-							currency: r.currency,
-						})),
-				],
+				netExpenses: allExpenses.map((e) => ({
+					date: e.date.toISOString(),
+					amount: Number(e.amount),
+					currency: e.currency,
+				})),
 				displayCurrency,
 				rates,
 				prefs: {

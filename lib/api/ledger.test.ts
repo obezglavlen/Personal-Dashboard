@@ -18,10 +18,13 @@ const mocks = vi.hoisted(() => {
 		update: vi.fn(),
 	};
 	const prisma = {
+		taxRecord: { findFirst: vi.fn() },
 		expense,
 		income,
 		financialAccount,
 		$transaction: vi.fn(),
+		$queryRaw: vi.fn(),
+		accountMovement: { create: vi.fn() },
 	};
 	return { prisma, expense, income, financialAccount, getRates: vi.fn() };
 });
@@ -29,19 +32,14 @@ const mocks = vi.hoisted(() => {
 vi.mock("@/lib/db", () => ({ prisma: mocks.prisma }));
 vi.mock("@/lib/rates", () => ({ getRates: mocks.getRates }));
 
-import {
-	createLedgerEntry,
-	deleteLedgerEntry,
-	ledgerAmount,
-	updateLedgerEntry,
-} from "./ledger";
+import { createLedgerEntry, deleteLedgerEntry, ledgerAmount, updateLedgerEntry } from "./ledger";
 
 const account = { id: "acc-1", currency: "USD" };
 
 beforeEach(() => {
 	vi.clearAllMocks();
-	mocks.prisma.$transaction.mockImplementation(
-		async (fn: (tx: typeof mocks.prisma) => unknown) => fn(mocks.prisma),
+	mocks.prisma.$transaction.mockImplementation(async (fn: (tx: typeof mocks.prisma) => unknown) =>
+		fn(mocks.prisma),
 	);
 	mocks.expense.create.mockResolvedValue({ id: "exp-1" });
 	mocks.expense.update.mockResolvedValue({ id: "exp-1" });
@@ -63,9 +61,7 @@ describe("ledgerAmount", () => {
 	});
 
 	it("throws instead of silently keeping the amount when no rate exists", () => {
-		expect(() => ledgerAmount(100, "USD", "EUR", {})).toThrow(
-			"No exchange rate available",
-		);
+		expect(() => ledgerAmount(100, "USD", "EUR", {})).toThrow("No exchange rate available");
 	});
 });
 
@@ -96,7 +92,7 @@ describe("createLedgerEntry", () => {
 			}),
 		});
 		expect(mocks.financialAccount.update).toHaveBeenCalledWith({
-			where: { id: "acc-eur" },
+			where: { id: "acc-eur", userId: "user-1" },
 			data: { balance: { increment: -100 } },
 		});
 	});
@@ -117,7 +113,7 @@ describe("createLedgerEntry", () => {
 			}),
 		);
 		expect(mocks.financialAccount.update).toHaveBeenCalledWith({
-			where: { id: "acc-1" },
+			where: { id: "acc-1", userId: "user-1" },
 			data: { balance: { increment: 500 } },
 		});
 	});
@@ -138,7 +134,7 @@ describe("createLedgerEntry", () => {
 });
 
 describe("updateLedgerEntry", () => {
-	it("refunds the old amount and applies the new one when the amount changes", async () => {
+	it("applies only the difference when the amount changes", async () => {
 		mocks.expense.findFirst.mockResolvedValue({
 			accountId: "acc-1",
 			accountAmount: 100,
@@ -154,13 +150,10 @@ describe("updateLedgerEntry", () => {
 				data: expect.objectContaining({ accountAmount: 40 }),
 			}),
 		);
-		expect(mocks.financialAccount.update).toHaveBeenNthCalledWith(1, {
-			where: { id: "acc-1" },
-			data: { balance: { increment: 100 } },
-		});
-		expect(mocks.financialAccount.update).toHaveBeenNthCalledWith(2, {
-			where: { id: "acc-1" },
-			data: { balance: { increment: -40 } },
+		expect(mocks.financialAccount.update).toHaveBeenCalledTimes(1);
+		expect(mocks.financialAccount.update).toHaveBeenCalledWith({
+			where: { id: "acc-1", userId: "user-1" },
+			data: { balance: { increment: 60 } },
 		});
 	});
 
@@ -203,7 +196,7 @@ describe("updateLedgerEntry", () => {
 			}),
 		);
 		expect(mocks.financialAccount.update).toHaveBeenCalledWith({
-			where: { id: "acc-1" },
+			where: { id: "acc-1", userId: "user-1" },
 			data: { balance: { increment: 100 } },
 		});
 	});
@@ -222,8 +215,17 @@ describe("deleteLedgerEntry", () => {
 			where: { id: "exp-1", userId: "user-1" },
 		});
 		expect(mocks.financialAccount.update).toHaveBeenCalledWith({
-			where: { id: "acc-1" },
+			where: { id: "acc-1", userId: "user-1" },
 			data: { balance: { increment: 42.5 } },
 		});
 	});
+});
+
+it("allows skipping the default account when creating a record", async () => {
+	await createLedgerEntry("expense", "user-1", { name: "Cash", amount: 5, skipAccount: true });
+	expect(mocks.financialAccount.findFirst).not.toHaveBeenCalled();
+	expect(mocks.expense.create).toHaveBeenCalledWith({
+		data: expect.objectContaining({ accountId: null, accountAmount: null }),
+	});
+	expect(mocks.financialAccount.update).not.toHaveBeenCalled();
 });

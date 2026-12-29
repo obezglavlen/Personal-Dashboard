@@ -3,52 +3,44 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
-import { convertToBase, formatMoney } from "@/lib/format";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { convertToBase, formatMoney, displayTotal } from "@/lib/format";
 import { useCurrency } from "@/lib/hooks/use-currency";
 import { useRates } from "@/lib/hooks/use-rates";
 import { useResource } from "@/lib/hooks/use-resource";
 
-type Income = { id: string; amount: number | null; currency: string };
-type TaxRecord = { id: string; amount: number | null; currency: string };
-type Expense = { id: string; amount: number; currency: string };
+type Income = { date: string; id: string; amount: number | null; currency: string };
+
+type Expense = { date: string; id: string; amount: number; currency: string };
 
 /**
  * Dashboard widget: all-time total net = cumulative income − expenses, where
- * "expenses" is standalone expenses + tax records (the same definition the
+ * "expenses" is expenses including recorded tax payments (the same definition the
  * Reports "Total net" chart uses). Distinct from Net Worth, which sums current
  * account balances. Converted to the display currency at today's rate.
  */
 export function TotalNetWidget() {
-	const { items: income } = useResource<Income>("/api/income");
-	const { items: taxRecords } = useResource<TaxRecord>("/api/tax-records");
-	const { items: expenses } = useResource<Expense>("/api/expenses");
+	const earnings = useResource<Income>("/api/income");
+	const income = earnings.items;
+
+	const spending = useResource<Expense>("/api/expenses");
+	const expenses = spending.items;
 	const { currency } = useCurrency();
 	const { rates } = useRates(currency);
 
 	const { totalIncome, totalExpense, net } = useMemo(() => {
-		const totalIncome = income.reduce(
-			(s, r) => s + convertToBase(r.amount ?? 0, r.currency, currency, rates),
-			0,
-		);
-		const totalExpense =
-			taxRecords.reduce(
-				(s, r) => s + convertToBase(r.amount ?? 0, r.currency, currency, rates),
-				0,
-			) +
-			expenses.reduce(
-				(s, e) => s + convertToBase(e.amount, e.currency, currency, rates),
-				0,
-			);
+		const today = new Date().toISOString().slice(0, 10);
+		const totalIncome = income
+			.filter((r) => r.date.slice(0, 10) <= today)
+			.reduce((s, r) => s + convertToBase(r.amount ?? 0, r.currency, currency, rates), 0);
+		const totalExpense = expenses
+			.filter((r) => r.date.slice(0, 10) <= today)
+			.reduce((s, e) => s + convertToBase(e.amount, e.currency, currency, rates), 0);
 		return { totalIncome, totalExpense, net: totalIncome - totalExpense };
-	}, [income, taxRecords, expenses, currency, rates]);
+	}, [income, expenses, currency, rates]);
 
+	if (earnings.error || spending.error) return <p role="alert">Could not load total net.</p>;
+	if (earnings.isLoading || spending.isLoading) return <p>Loading total net…</p>;
 	return (
 		<Card>
 			<CardHeader className="flex flex-row items-center justify-between space-y-0">
@@ -64,22 +56,30 @@ export function TotalNetWidget() {
 				</Link>
 			</CardHeader>
 			<CardContent className="space-y-4">
-				<p
-					className={`text-3xl font-bold tabular-nums ${net < 0 ? "text-destructive" : ""}`}
-				>
+				<p className={`text-3xl font-bold tabular-nums ${net < 0 ? "text-destructive" : ""}`}>
 					{formatMoney(net, currency)}
 				</p>
 				<dl className="grid grid-cols-2 gap-3">
 					<div className="rounded-md border border-border p-3">
 						<dt className="text-xs text-muted-foreground">Income</dt>
 						<dd className="text-sm font-medium tabular-nums text-green-600 dark:text-green-500">
-							{formatMoney(totalIncome, currency)}
+							{displayTotal(
+								totalIncome,
+								currency,
+								income.filter((r) => r.date.slice(0, 10) <= new Date().toISOString().slice(0, 10)),
+							)}
 						</dd>
 					</div>
 					<div className="rounded-md border border-border p-3">
 						<dt className="text-xs text-muted-foreground">Expenses</dt>
 						<dd className="text-sm font-medium tabular-nums text-destructive">
-							{formatMoney(totalExpense, currency)}
+							{displayTotal(
+								totalExpense,
+								currency,
+								expenses.filter(
+									(r) => r.date.slice(0, 10) <= new Date().toISOString().slice(0, 10),
+								),
+							)}
 						</dd>
 					</div>
 				</dl>

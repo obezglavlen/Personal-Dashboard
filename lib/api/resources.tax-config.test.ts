@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => {
 	const financialAccountFindFirst = vi.fn();
 	const prisma = {
 		taxConfig: { findFirst: taxConfigFindFirst },
+		userSettings: { findUnique: vi.fn() },
 		income: {
 			create: incomeCreate,
 			update: incomeUpdate,
@@ -19,6 +20,8 @@ const mocks = vi.hoisted(() => {
 		taxRecord: { create: taxRecordCreate, update: taxRecordUpdate },
 		financialAccount: { findFirst: financialAccountFindFirst },
 		$transaction: vi.fn(),
+		$queryRaw: vi.fn(),
+		accountMovement: { create: vi.fn() },
 	};
 	return {
 		prisma,
@@ -74,8 +77,8 @@ beforeEach(() => {
 		amount: null,
 		currency: "USD",
 	});
-	mocks.prisma.$transaction.mockImplementation(
-		async (fn: (tx: typeof mocks.prisma) => unknown) => fn(mocks.prisma),
+	mocks.prisma.$transaction.mockImplementation(async (fn: (tx: typeof mocks.prisma) => unknown) =>
+		fn(mocks.prisma),
 	);
 	mocks.incomeCreate.mockResolvedValue(row);
 	mocks.taxRecordCreate.mockResolvedValue(row);
@@ -122,10 +125,7 @@ describe("tax config ownership in resource handlers", () => {
 			handler: taxRecordHandlers,
 			write: mocks.taxRecordUpdate,
 		},
-	])("rejects updating $name with another user's tax config", async ({
-		handler,
-		write,
-	}) => {
+	])("rejects updating $name with another user's tax config", async ({ handler, write }) => {
 		const response = await route(handler.update)(
 			updateRequest({ taxConfigId: "foreign-config" }),
 			context,
@@ -149,14 +149,8 @@ describe("tax config ownership in resource handlers", () => {
 			handler: taxRecordHandlers,
 			write: mocks.taxRecordUpdate,
 		},
-	])("allows clearing the tax config on $name update", async ({
-		handler,
-		write,
-	}) => {
-		const response = await route(handler.update)(
-			updateRequest({ taxConfigId: null }),
-			context,
-		);
+	])("allows clearing the tax config on $name update", async ({ handler, write }) => {
+		const response = await route(handler.update)(updateRequest({ taxConfigId: null }), context);
 
 		expect(response.status).toBe(200);
 		expect(mocks.taxConfigFindFirst).not.toHaveBeenCalled();
@@ -175,14 +169,8 @@ describe("tax config ownership in resource handlers", () => {
 			handler: taxRecordHandlers,
 			write: mocks.taxRecordUpdate,
 		},
-	])("leaves tax config unchanged on a partial $name update", async ({
-		handler,
-		write,
-	}) => {
-		const response = await route(handler.update)(
-			updateRequest({ description: "Edited" }),
-			context,
-		);
+	])("leaves tax config unchanged on a partial $name update", async ({ handler, write }) => {
+		const response = await route(handler.update)(updateRequest({ description: "Edited" }), context);
 
 		expect(response.status).toBe(200);
 		expect(mocks.taxConfigFindFirst).not.toHaveBeenCalled();
@@ -207,11 +195,7 @@ describe("tax config ownership in resource handlers", () => {
 			write: mocks.taxRecordCreate,
 			body: { month: 1, year: 2026 },
 		},
-	])("creates $name with a config owned by the requester", async ({
-		handler,
-		write,
-		body,
-	}) => {
+	])("creates $name with a config owned by the requester", async ({ handler, write, body }) => {
 		mocks.taxConfigFindFirst.mockResolvedValue({ id: "owned-config" });
 		const response = await route(handler.create)(
 			request({ ...body, taxConfigId: "owned-config" }),
@@ -240,10 +224,7 @@ describe("tax config ownership in resource handlers", () => {
 			handler: taxRecordHandlers,
 			write: mocks.taxRecordUpdate,
 		},
-	])("updates $name with a config owned by the requester", async ({
-		handler,
-		write,
-	}) => {
+	])("updates $name with a config owned by the requester", async ({ handler, write }) => {
 		mocks.taxConfigFindFirst.mockResolvedValue({ id: "owned-config" });
 		const response = await route(handler.update)(
 			updateRequest({ taxConfigId: "owned-config" }),
@@ -298,11 +279,7 @@ describe("tax config ownership in resource handlers", () => {
 			write: mocks.taxRecordCreate,
 			body: { month: 1, year: 2026 },
 		},
-	])("creates $name with an explicitly null tax config", async ({
-		handler,
-		write,
-		body,
-	}) => {
+	])("creates $name with an explicitly null tax config", async ({ handler, write, body }) => {
 		const response = await route(handler.create)(
 			request({ ...body, taxConfigId: null }),
 			undefined,
@@ -337,9 +314,9 @@ describe("tax config ownership in resource handlers", () => {
 	}) => {
 		mocks.taxConfigFindFirst.mockRejectedValue(new Error("lookup unavailable"));
 
-		await expect(
-			handler.create(request({ ...body, taxConfigId: "owned-config" })),
-		).rejects.toThrow("lookup unavailable");
+		await expect(handler.create(request({ ...body, taxConfigId: "owned-config" }))).rejects.toThrow(
+			"lookup unavailable",
+		);
 		expect(write).not.toHaveBeenCalled();
 	});
 
@@ -350,10 +327,7 @@ describe("tax config ownership in resource handlers", () => {
 			handler: taxRecordHandlers,
 			write: mocks.taxRecordUpdate,
 		},
-	])("fails closed if tax config lookup fails during $name update", async ({
-		handler,
-		write,
-	}) => {
+	])("fails closed if tax config lookup fails during $name update", async ({ handler, write }) => {
 		mocks.taxConfigFindFirst.mockRejectedValue(new Error("lookup unavailable"));
 
 		await expect(

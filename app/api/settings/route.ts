@@ -4,11 +4,12 @@ import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { currencyCode } from "@/lib/validations/money";
 import { telegramChatIdSchema } from "@/lib/validations/settings";
 
 const settingsSchema = z.object({
 	name: z.string().min(1).optional(),
-	currency: z.string().length(3).optional(),
+	currency: currencyCode.optional(),
 	dashboardLayout: z
 		.object({
 			order: z.array(z.string()),
@@ -34,8 +35,7 @@ const settingsSchema = z.object({
 
 export async function GET() {
 	const session = await getServerSession(authOptions);
-	if (!session)
-		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+	if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
 	const user = await prisma.user.findUnique({
 		where: { id: session.user.id },
@@ -59,16 +59,12 @@ export async function GET() {
 
 export async function PUT(req: Request) {
 	const session = await getServerSession(authOptions);
-	if (!session)
-		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+	if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
 	const body = await req.json();
 	const parsed = settingsSchema.safeParse(body);
 	if (!parsed.success) {
-		return NextResponse.json(
-			{ error: parsed.error.flatten() },
-			{ status: 400 },
-		);
+		return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 	}
 
 	const {
@@ -129,8 +125,7 @@ export async function PUT(req: Request) {
 	if (notifyInsights !== undefined) notif.notifyInsights = notifyInsights;
 	if (notifyEvents !== undefined) notif.notifyEvents = notifyEvents;
 	if (notifyTotalNet !== undefined) notif.notifyTotalNet = notifyTotalNet;
-	if (budgetAlertThreshold !== undefined)
-		notif.budgetAlertThreshold = budgetAlertThreshold;
+	if (budgetAlertThreshold !== undefined) notif.budgetAlertThreshold = budgetAlertThreshold;
 	if (Object.keys(notif).length > 0) {
 		await prisma.userSettings.upsert({
 			where: { userId: session.user.id },
@@ -149,10 +144,7 @@ export async function PUT(req: Request) {
 
 		const valid = await verifyPassword(currentPassword, user.password);
 		if (!valid) {
-			return NextResponse.json(
-				{ error: "Current password incorrect" },
-				{ status: 400 },
-			);
+			return NextResponse.json({ error: "Current password incorrect" }, { status: 400 });
 		}
 
 		const hashed = await hashPassword(newPassword);

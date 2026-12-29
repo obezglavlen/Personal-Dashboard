@@ -9,6 +9,13 @@ const { prismaMock } = vi.hoisted(() => {
 		create: vi.fn(),
 	});
 	const prismaMock = {
+		$queryRaw: vi.fn(),
+		importedBundle: { findUnique: vi.fn(), create: vi.fn() },
+		postedOccurrence: delegate(),
+		budget: delegate(),
+		recurringTransaction: delegate(),
+		calendarEvent: delegate(),
+		tag: delegate(),
 		bookmark: delegate(),
 		note: delegate(),
 		task: delegate(),
@@ -67,18 +74,29 @@ function importRequest(data: Record<string, unknown>, mode = "replace") {
 beforeEach(() => {
 	vi.clearAllMocks();
 	for (const resource of included) {
-		const delegate = prismaMock[
-			resource === "bookmarks" ? "bookmark" :
-			resource === "notes" ? "note" :
-			resource === "tasks" ? "task" :
-			resource === "subscriptions" ? "subscription" :
-			resource === "taxConfigs" ? "taxConfig" :
-			resource === "taxRecords" ? "taxRecord" :
-			resource === "expenses" ? "expense" : "income"
-		];
+		const delegate =
+			prismaMock[
+				resource === "bookmarks"
+					? "bookmark"
+					: resource === "notes"
+						? "note"
+						: resource === "tasks"
+							? "task"
+							: resource === "subscriptions"
+								? "subscription"
+								: resource === "taxConfigs"
+									? "taxConfig"
+									: resource === "taxRecords"
+										? "taxRecord"
+										: resource === "expenses"
+											? "expense"
+											: "income"
+			];
 		delegate.findMany.mockResolvedValue([]);
 	}
-	prismaMock.$transaction.mockImplementation(async (fn: (tx: typeof prismaMock) => unknown) => fn(prismaMock));
+	prismaMock.$transaction.mockImplementation(async (fn: (tx: typeof prismaMock) => unknown) =>
+		fn(prismaMock),
+	);
 });
 
 describe("JSON export scope", () => {
@@ -113,9 +131,14 @@ describe("version 1 JSON import", () => {
 			scope: { partial: true, replaceDeletes: included, omitted },
 		});
 		for (const delegate of [
-			prismaMock.bookmark, prismaMock.note, prismaMock.task,
-			prismaMock.subscription, prismaMock.taxConfig, prismaMock.taxRecord,
-			prismaMock.income, prismaMock.expense,
+			prismaMock.bookmark,
+			prismaMock.note,
+			prismaMock.task,
+			prismaMock.subscription,
+			prismaMock.taxConfig,
+			prismaMock.taxRecord,
+			prismaMock.income,
+			prismaMock.expense,
 		]) {
 			expect(delegate.deleteMany).toHaveBeenCalledWith({ where: { userId: "test-user" } });
 		}
@@ -175,4 +198,27 @@ describe("version 1 JSON import", () => {
 		expect((await response.json()).error).toMatch(/tax config|reference/i);
 		expect(prismaMock.$transaction).not.toHaveBeenCalled();
 	});
+});
+
+it("pauses imported subscriptions and rejects repeat imports", async () => {
+	const data = {
+		subscriptions: [
+			{ price: 15, name: "Video", period: "monthly", autoExpense: true, currency: "EUR" },
+		],
+	};
+	const result = await POST(importRequest(data, "merge"), undefined);
+	expect(result.status).toBe(200);
+	expect(prismaMock.subscription.createMany).toHaveBeenCalledWith({
+		data: [expect.objectContaining({ autoExpense: false, currency: "EUR" })],
+	});
+	prismaMock.importedBundle.findUnique.mockResolvedValueOnce({ digest: "prior" });
+	expect((await POST(importRequest(data, "merge"), undefined)).status).toBe(409);
+});
+
+it("blocks partial replacement of linked account history", async () => {
+	prismaMock.expense.findFirst.mockResolvedValueOnce({ accountId: "acc-1" });
+	const data = Object.fromEntries(included.map((key) => [key, []]));
+	const result = await POST(importRequest(data), undefined);
+	expect(result.status).toBe(409);
+	expect(prismaMock.expense.deleteMany).not.toHaveBeenCalled();
 });

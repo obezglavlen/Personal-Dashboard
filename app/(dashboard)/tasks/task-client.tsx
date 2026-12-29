@@ -13,16 +13,8 @@ import {
 	useSensor,
 	useSensors,
 } from "@dnd-kit/core";
-import {
-	Check,
-	Circle,
-	Clock,
-	GripVertical,
-	Pencil,
-	Plus,
-	Trash2,
-} from "lucide-react";
-import { useState } from "react";
+import { Check, Circle, Clock, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -225,12 +217,7 @@ function TaskCardView({
 				</CardContent>
 			)}
 			<CardContent className="pt-0">
-				<span
-					className={cn(
-						"rounded-full px-2 py-0.5 text-xs",
-						priorityColors[task.priority],
-					)}
-				>
+				<span className={cn("rounded-full px-2 py-0.5 text-xs", priorityColors[task.priority])}>
 					{task.priority}
 				</span>
 			</CardContent>
@@ -295,13 +282,7 @@ function Column({
 }
 
 export function TaskClient() {
-	const {
-		items: tasks,
-		create,
-		update,
-		remove,
-		mutate,
-	} = useResource<Task>("/api/tasks");
+	const { items: tasks, create, update, remove, mutate } = useResource<Task>("/api/tasks");
 	const [showForm, setShowForm] = useState(false);
 	const [savingAdd, setSavingAdd] = useState(false);
 	const [activeId, setActiveId] = useState<string | null>(null);
@@ -329,6 +310,15 @@ export function TaskClient() {
 		}
 	}
 
+	useEffect(() => {
+		const url = new URL(window.location.href);
+		const task = tasks.find((t) => t.id === url.searchParams.get("id"));
+		if (task) {
+			openEdit(task);
+			url.searchParams.delete("id");
+			window.history.replaceState(null, "", url);
+		}
+	}, [tasks]);
 	function openEdit(task: Task) {
 		setEditId(task.id);
 		setEditForm({
@@ -467,15 +457,10 @@ export function TaskClient() {
 					})}
 				</div>
 
-				<DragOverlay>
-					{activeTask ? <TaskCardView task={activeTask} dragging /> : null}
-				</DragOverlay>
+				<DragOverlay>{activeTask ? <TaskCardView task={activeTask} dragging /> : null}</DragOverlay>
 			</DndContext>
 
-			<Dialog
-				open={editId !== null}
-				onOpenChange={(o) => !o && setEditId(null)}
-			>
+			<Dialog open={editId !== null} onOpenChange={(o) => !o && setEditId(null)}>
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>Edit Task</DialogTitle>

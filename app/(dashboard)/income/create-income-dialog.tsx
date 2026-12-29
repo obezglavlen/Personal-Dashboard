@@ -24,6 +24,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { AccountSelect } from "@/components/shared/account-select";
 import { apiPatch, apiPost } from "@/lib/api-client";
+import { useCurrency } from "@/lib/hooks/use-currency";
 import { CURRENCIES, currencyLabel } from "@/lib/currencies";
 
 export type Income = {
@@ -52,6 +53,7 @@ export function CreateIncomeDialog({
 	onModeChange: (m: Mode) => void;
 }) {
 	const today = new Date();
+	const { currency: globalCurrency } = useCurrency();
 	const initial = useMemo(() => {
 		if (mode.kind === "edit") {
 			const r = mode.record;
@@ -84,8 +86,8 @@ export function CreateIncomeDialog({
 		setAmount(initial.amount);
 		setDescription(initial.description);
 		setAccountId(initial.accountId);
-		setCurrency(mode.kind === "edit" ? (mode.record.currency ?? "USD") : "USD");
-	}, [open, initial, mode]);
+		setCurrency(mode.kind === "edit" ? (mode.record.currency ?? "USD") : globalCurrency);
+	}, [open, initial, mode, globalCurrency]);
 
 	async function submit(e: React.FormEvent) {
 		e.preventDefault();
@@ -94,7 +96,8 @@ export function CreateIncomeDialog({
 			amount: amount !== "" ? Number(amount) : null,
 			currency,
 			description: description || null,
-			accountId,
+			accountId: accountId === "unlinked" ? null : accountId,
+			skipAccount: accountId === "unlinked",
 		};
 		try {
 			if (mode.kind === "edit") {
@@ -107,12 +110,9 @@ export function CreateIncomeDialog({
 			onModeChange({ kind: "create" });
 			onOpenChange(false);
 		} catch (err) {
-			toast.error(
-				mode.kind === "edit"
-					? "Failed to update income"
-					: "Failed to create income",
-				{ description: err instanceof Error ? err.message : undefined },
-			);
+			toast.error(mode.kind === "edit" ? "Failed to update income" : "Failed to create income", {
+				description: err instanceof Error ? err.message : undefined,
+			});
 		}
 	}
 
@@ -131,9 +131,7 @@ export function CreateIncomeDialog({
 				<DialogHeader>
 					<DialogTitle>{title}</DialogTitle>
 					<DialogDescription>
-						{mode.kind === "edit"
-							? "Update this income entry."
-							: "Record income for a date."}
+						{mode.kind === "edit" ? "Update this income entry." : "Record income for a date."}
 					</DialogDescription>
 				</DialogHeader>
 				<form onSubmit={submit} className="space-y-4">
@@ -194,6 +192,7 @@ export function CreateIncomeDialog({
 							value={accountId}
 							onChange={setAccountId}
 							allowDefault={mode.kind === "create"}
+							allowUnlinked
 						/>
 						<p className="text-xs text-muted-foreground">
 							{mode.kind === "create"

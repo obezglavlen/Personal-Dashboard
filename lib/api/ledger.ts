@@ -1,10 +1,11 @@
 import type { Prisma } from "@/generated/prisma/client";
-import { prisma } from "@/lib/db";
+import { financeTransaction, moveBalance } from "./finance";
 import { convertToBase } from "@/lib/format";
 import { getRates } from "@/lib/rates";
 import type { ExpenseInput } from "@/lib/validations/expense";
 import type { IncomeInput } from "@/lib/validations/income";
 import { buildExpenseData, buildIncomeData } from "./build-data";
+import { syncTags } from "./tags";
 import { ApiError } from "./errors";
 
 /**
@@ -30,18 +31,18 @@ export function ledgerAmount(
 	to: string,
 	rates: Record<string, number>,
 ): number {
-	if (from === to) return amount;
-	if (!rates[from]) {
+	if (from === to || amount === 0) return amount;
+	if (!Number.isFinite(rates[from]) || rates[from] <= 0) {
 		throw new ApiError(400, `No exchange rate available for ${from} to ${to}`);
 	}
-	return roundLedgerAmount(convertToBase(amount, from, to, rates));
+	const converted = roundLedgerAmount(convertToBase(amount, from, to, rates));
+	if (!Number.isFinite(converted) || converted >= 1e12)
+		throw new ApiError(400, "Converted amount exceeds the account limit.");
+	return converted;
 }
 
-async function findAccount(
-	userId: string,
-	accountId: string,
-): Promise<AccountRef> {
-	const account = await prisma.financialAccount.findFirst({
+async function findAccount(tx: Tx, userId: string, accountId: string): Promise<AccountRef> {
+	const account = await tx.financialAccount.findFirst({
 		where: { id: accountId, userId },
 		select: { id: true, currency: true },
 	});
@@ -49,8 +50,8 @@ async function findAccount(
 	return account;
 }
 
-async function findDefaultAccount(userId: string): Promise<AccountRef | null> {
-	return prisma.financialAccount.findFirst({
+async function findDefaultAccount(tx: Tx, userId: string): Promise<AccountRef | null> {
+	return tx.financialAccount.findFirst({
 		where: { userId, isDefault: true },
 		orderBy: { updatedAt: "desc" },
 		select: { id: true, currency: true },
@@ -64,26 +65,18 @@ async function accountCharge(
 	currency: string,
 ): Promise<number | null> {
 	if (!account || amount == null) return null;
-	const rates =
-		account.currency === currency ? {} : await getRates(account.currency);
+	const rates = account.currency === currency ? {} : await getRates(account.currency);
 	return ledgerAmount(amount, currency, account.currency, rates);
-}
-
-async function adjustBalance(tx: Tx, accountId: string, delta: number) {
-	if (!delta) return;
-	await tx.financialAccount.update({
-		where: { id: accountId },
-		data: { balance: { increment: delta } },
-	});
 }
 
 /** Pick the account for a new row: explicit id, else the user's default. */
 async function accountForCreate(
+	tx: Tx,
 	userId: string,
 	accountId: string | null | undefined,
 ): Promise<AccountRef | null> {
-	if (accountId) return findAccount(userId, accountId);
-	return findDefaultAccount(userId);
+	if (accountId) return findAccount(tx, userId, accountId);
+	return findDefaultAccount(tx, userId);
 }
 
 export async function createLedgerEntry(
@@ -91,9 +84,19 @@ export async function createLedgerEntry(
 	userId: string,
 	input: ExpenseInput | IncomeInput,
 ): Promise<Row> {
+	return financeTransaction(userId, (tx) => insertLedgerEntry(tx, kind, userId, input));
+}
+
+export async function insertLedgerEntry(
+	tx: Tx,
+	kind: LedgerKind,
+	userId: string,
+	input: ExpenseInput | IncomeInput,
+): Promise<Row> {
 	const currency = input.currency ?? "USD";
+	if ("tags" in input) await syncTags(userId, input.tags, tx);
 	const amount = input.amount ?? null;
-	const account = await accountForCreate(userId, input.accountId);
+	const account = input.skipAccount ? null : await accountForCreate(tx, userId, input.accountId);
 	const applied = await accountCharge(account, amount, currency);
 	const data: Row = {
 		...(kind === "expense"
@@ -103,20 +106,21 @@ export async function createLedgerEntry(
 		accountAmount: applied,
 	};
 
-	return prisma.$transaction(async (tx) => {
-		const row =
-			kind === "expense"
-				? await tx.expense.create({ data })
-				: await tx.income.create({ data, include: { taxConfig: true } });
-		if (account && applied != null) {
-			await adjustBalance(
-				tx,
-				account.id,
-				kind === "expense" ? -applied : applied,
-			);
-		}
-		return row;
-	});
+	const row =
+		kind === "expense"
+			? await tx.expense.create({ data })
+			: await tx.income.create({ data, include: { taxConfig: true } });
+	if (account && applied != null) {
+		await moveBalance(tx, userId, account.id, kind === "expense" ? -applied : applied, {
+			kind,
+			sourceId: row.id,
+			label: "name" in row ? row.name : (row.description ?? "Income"),
+			date: row.date,
+			amount: Number(row.amount),
+			currency,
+		});
+	}
+	return row;
 }
 
 export async function updateLedgerEntry(
@@ -125,54 +129,65 @@ export async function updateLedgerEntry(
 	id: string,
 	input: Partial<ExpenseInput> | Partial<IncomeInput>,
 ): Promise<Row> {
-	const delegate: Row = kind === "expense" ? prisma.expense : prisma.income;
-	const old = await delegate.findFirst({
-		where: { id, userId },
-		select: {
-			accountId: true,
-			accountAmount: true,
-			amount: true,
-			currency: true,
-		},
-	});
-	if (!old)
-		throw new ApiError(
-			404,
-			kind === "expense" ? "Expense not found" : "Income not found",
-		);
+	return financeTransaction(userId, async (tx) => {
+		const delegate: Row = kind === "expense" ? tx.expense : tx.income;
+		const old = await delegate.findFirst({
+			where: { id, userId },
+			select: {
+				accountId: true,
+				accountAmount: true,
+				amount: true,
+				currency: true,
+				date: true,
+			},
+		});
+		if (!old)
+			throw new ApiError(404, kind === "expense" ? "Expense not found" : "Income not found");
 
-	const nextAmount = input.amount === undefined ? old.amount : input.amount;
-	const nextCurrency = input.currency ?? old.currency;
-	const nextAccountId =
-		input.accountId === undefined ? old.accountId : input.accountId;
-	const oldAmount = old.amount == null ? null : Number(old.amount);
-	const amount = nextAmount == null ? null : Number(nextAmount);
-	const accountChanged = nextAccountId !== old.accountId;
-	const amountChanged = amount !== oldAmount || nextCurrency !== old.currency;
+		const nextAmount = input.amount === undefined ? old.amount : input.amount;
+		const nextCurrency = input.currency ?? old.currency;
+		const nextAccountId = input.skipAccount
+			? null
+			: input.accountId === undefined
+				? old.accountId
+				: input.accountId;
+		const oldAmount = old.amount == null ? null : Number(old.amount);
+		const amount = nextAmount == null ? null : Number(nextAmount);
+		const accountChanged = nextAccountId !== old.accountId;
+		const amountChanged = amount !== oldAmount || nextCurrency !== old.currency;
 
-	let account: AccountRef | null = null;
-	let applied: number | null = null;
-	if (accountChanged || amountChanged) {
-		account = nextAccountId ? await findAccount(userId, nextAccountId) : null;
-		applied = await accountCharge(account, amount, nextCurrency);
-	}
+		let account: AccountRef | null = null;
+		let applied: number | null = null;
+		if (accountChanged || amountChanged) {
+			account = nextAccountId ? await findAccount(tx, userId, nextAccountId) : null;
+			applied = await accountCharge(account, amount, nextCurrency);
+		}
 
-	const { accountId: _ignored, ...rest } = input;
-	const data: Row = { ...rest };
-	if (input.date !== undefined) {
-		data.date = input.date ? new Date(input.date) : new Date();
-	}
-	if (accountChanged || amountChanged) {
-		data.accountId = nextAccountId ?? null;
-		data.accountAmount = applied;
-	}
+		if ("tags" in input) await syncTags(userId, input.tags, tx);
+		const { accountId: _ignored, skipAccount: _, ...rest } = input;
+		const data: Row = { ...rest };
+		if (input.date !== undefined) {
+			data.date = input.date ? new Date(input.date) : new Date();
+		}
+		if (accountChanged || amountChanged) {
+			data.accountId = nextAccountId ?? null;
+			data.accountAmount = applied;
+		}
 
-	const oldApplied =
-		old.accountAmount == null ? null : Number(old.accountAmount);
-	const balanceChanged = accountChanged || amountChanged;
-	const refund = balanceChanged && old.accountId && oldApplied != null;
+		const oldApplied = old.accountAmount == null ? null : Number(old.accountAmount);
+		const dateChanged =
+			input.date !== undefined && new Date(input.date).getTime() !== old.date?.getTime();
+		if (kind === "expense" && (amountChanged || accountChanged || dateChanged)) {
+			const linked = await tx.taxRecord.findFirst({ where: { userId, paymentId: id } });
+			if (linked)
+				throw new ApiError(
+					409,
+					"Unlink this tax payment before changing its amount, account or date.",
+				);
+		}
+		const balanceChanged = accountChanged || amountChanged;
+		const refund = balanceChanged && old.accountId && oldApplied != null;
 
-	return prisma.$transaction(async (tx) => {
 		const row =
 			kind === "expense"
 				? await tx.expense.update({ where: { id, userId }, data })
@@ -182,19 +197,27 @@ export async function updateLedgerEntry(
 						include: { taxConfig: true },
 					});
 
-		if (refund) {
-			await adjustBalance(
-				tx,
-				old.accountId,
-				kind === "expense" ? oldApplied : -oldApplied,
-			);
+		const sign = kind === "expense" ? -1 : 1;
+		const source = {
+			kind: "correction",
+			sourceId: id,
+			label: "name" in row ? row.name : (row.description ?? "Income"),
+			date: new Date(),
+			amount: amount ?? 0,
+			currency: nextCurrency,
+		};
+		if (refund && old.accountId !== account?.id) {
+			await moveBalance(tx, userId, old.accountId, -sign * oldApplied, {
+				...source,
+				amount: oldAmount ?? 0,
+				currency: old.currency,
+			});
 		}
 		if (account && applied != null) {
-			await adjustBalance(
-				tx,
-				account.id,
-				kind === "expense" ? -applied : applied,
-			);
+			const prior = accountChanged ? 0 : (oldApplied ?? 0);
+			await moveBalance(tx, userId, account.id, sign * (applied - prior), source);
+		} else if (refund && old.accountId === account?.id) {
+			await moveBalance(tx, userId, old.accountId, -sign * oldApplied, source);
 		}
 		return row;
 	});
@@ -205,29 +228,35 @@ export async function deleteLedgerEntry(
 	userId: string,
 	id: string,
 ): Promise<void> {
-	const delegate: Row = kind === "expense" ? prisma.expense : prisma.income;
-	const old = await delegate.findFirst({
-		where: { id, userId },
-		select: { accountId: true, accountAmount: true },
-	});
-	if (!old)
-		throw new ApiError(
-			404,
-			kind === "expense" ? "Expense not found" : "Income not found",
-		);
+	return financeTransaction(userId, async (tx) => {
+		const delegate: Row = kind === "expense" ? tx.expense : tx.income;
+		const old = await delegate.findFirst({
+			where: { id, userId },
+			select: { accountId: true, accountAmount: true, currency: true, amount: true },
+		});
+		if (!old)
+			throw new ApiError(404, kind === "expense" ? "Expense not found" : "Income not found");
 
-	const applied = old.accountAmount == null ? null : Number(old.accountAmount);
+		const applied = old.accountAmount == null ? null : Number(old.accountAmount);
 
-	await prisma.$transaction(async (tx) => {
+		if (
+			kind === "expense" &&
+			(await tx.taxRecord.findFirst({ where: { userId, paymentId: id } }))
+		) {
+			throw new ApiError(409, "Unlink this tax payment before deleting the expense.");
+		}
 		if (kind === "expense") await tx.expense.delete({ where: { id, userId } });
 		else await tx.income.delete({ where: { id, userId } });
 
 		if (old.accountId && applied != null) {
-			await adjustBalance(
-				tx,
-				old.accountId,
-				kind === "expense" ? applied : -applied,
-			);
+			await moveBalance(tx, userId, old.accountId, kind === "expense" ? applied : -applied, {
+				kind: "reversal",
+				sourceId: id,
+				label: "Deleted " + kind,
+				date: new Date(),
+				amount: Number(old.amount),
+				currency: old.currency,
+			});
 		}
 	});
 }
@@ -238,12 +267,13 @@ export async function deleteLedgerEntry(
  * in the account's currency, or null when the user has no account.
  */
 export async function resolvePostingCharge(
+	tx: Tx,
 	userId: string,
 	accountId: string | null | undefined,
 	amount: number,
 	currency: string,
 ): Promise<{ accountId: string; accountAmount: number } | null> {
-	const account = await accountForCreate(userId, accountId);
+	const account = await accountForCreate(tx, userId, accountId);
 	if (!account) return null;
 	const applied = await accountCharge(account, amount, currency);
 	if (applied == null) return null;

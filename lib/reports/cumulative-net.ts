@@ -64,8 +64,8 @@ export function cumulativeNet(input: CumulativeNetInput): CumulativePoint[] {
 	const index = new Map<string, number>();
 	for (let i = count - 1; i >= 0; i--) {
 		const d = byDay
-			? new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
-			: new Date(now.getFullYear(), now.getMonth() - i, 1);
+			? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i))
+			: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
 		const key = bucketKey(d, byDay);
 		index.set(key, points.length);
 		points.push({
@@ -80,7 +80,8 @@ export function cumulativeNet(input: CumulativeNetInput): CumulativePoint[] {
 	// accumulation starts fresh at the window's first bucket.
 	const bin = (rows: CumulativeEntry[], field: "income" | "expense") => {
 		for (const r of rows) {
-			if (!Number.isFinite(r.amount)) continue;
+			if (!Number.isFinite(r.amount) || r.date.slice(0, 10) > now.toISOString().slice(0, 10))
+				continue;
 			const slot = index.get(bucketKey(new Date(r.date), byDay));
 			if (slot == null) continue;
 			points[slot][field] += convert(r.amount, r.currency, r.date);

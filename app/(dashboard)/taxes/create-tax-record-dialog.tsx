@@ -27,6 +27,9 @@ import { apiPatch, apiPost, fetcher } from "@/lib/api-client";
 import { CURRENCIES, currencyLabel } from "@/lib/currencies";
 
 export type TaxRecord = {
+	status: "review" | "paid" | "estimated";
+	paymentId: string | null;
+	payment: { amount: number; currency: string; date: string } | null;
 	id: string;
 	taxConfigId: string | null;
 	taxConfigName: string | null;
@@ -74,10 +77,7 @@ export function CreateTaxRecordDialog({
 	onModeChange: (m: Mode) => void;
 }) {
 	const { data: configs } = useSWR<Config[]>("/api/tax-configs", fetcher);
-	const { data: allIncome } = useSWR<Income[]>(
-		open ? "/api/income" : null,
-		fetcher,
-	);
+	const { data: allIncome } = useSWR<Income[]>(open ? "/api/income" : null, fetcher);
 
 	const today = new Date();
 	const initial = useMemo(() => {
@@ -95,8 +95,8 @@ export function CreateTaxRecordDialog({
 		}
 		return {
 			taxConfigId: "",
-			month: String(today.getMonth() + 1),
-			year: String(today.getFullYear()),
+			month: String(today.getUTCMonth() + 1),
+			year: String(today.getUTCFullYear()),
 			amount: "",
 			description: "",
 			baseRecordId: "",
@@ -109,9 +109,7 @@ export function CreateTaxRecordDialog({
 	const [year, setYear] = useState<string>(initial.year);
 	const [amount, setAmount] = useState<string>(initial.amount);
 	const [description, setDescription] = useState<string>(initial.description);
-	const [baseRecordId, setBaseRecordId] = useState<string>(
-		initial.baseRecordId,
-	);
+	const [baseRecordId, setBaseRecordId] = useState<string>(initial.baseRecordId);
 	const [userTouchedAmount, setUserTouchedAmount] = useState(false);
 	const [currency, setCurrency] = useState("USD");
 
@@ -141,11 +139,17 @@ export function CreateTaxRecordDialog({
 
 	// Income records scoped to the selected tax config (preferred pre-fill source)
 	const scopedIncome = useMemo(
-		() => incomeRecords.filter((r) => r.taxConfigId === taxConfigId),
-		[incomeRecords, taxConfigId],
+		() =>
+			incomeRecords.filter(
+				(r) =>
+					r.taxConfigId === taxConfigId &&
+					r.date.slice(0, 7) === `${year}-${month.padStart(2, "0")}` &&
+					r.amount != null,
+			),
+		[incomeRecords, taxConfigId, month, year],
 	);
 
-	// Candidate "base" income record: prefer explicit pick, else scoped+latest, else any+latest
+	// Suggest the most recent matching income in the selected month and currency.
 	const defaultBaseRecord = useMemo(() => {
 		if (!allIncome) return null;
 		const sorted = (xs: Income[]) =>
@@ -154,10 +158,10 @@ export function CreateTaxRecordDialog({
 					(b.date > a.date ? 1 : b.date < a.date ? -1 : 0) ||
 					b.createdAt.localeCompare(a.createdAt),
 			);
-		if (scopedIncome.length > 0) return sorted(scopedIncome)[0];
-		if (incomeRecords.length > 0) return sorted(incomeRecords)[0];
+		const matching = scopedIncome.filter((r) => r.currency === selectedConfig?.currency);
+		if (matching.length) return sorted(matching)[0];
 		return null;
-	}, [allIncome, scopedIncome, incomeRecords]);
+	}, [allIncome, scopedIncome, selectedConfig]);
 
 	const effectiveBaseRecordId = baseRecordId || defaultBaseRecord?.id || "";
 	const baseRecord = useMemo(
@@ -180,18 +184,18 @@ export function CreateTaxRecordDialog({
 		if (configHasRate) {
 			if (baseRecord && baseRecord.amount != null) {
 				// rate is stored as a percentage (5 means 5%), so divide by 100
-				const computed =
-					Math.round(((baseRecord.amount * selectedConfig.rate) / 100) * 100) /
-					100;
+				const computed = Math.round(((baseRecord.amount * selectedConfig.rate) / 100) * 100) / 100;
 				setAmount(String(computed));
 			} else {
-				setAmount("0");
+				setAmount("");
 			}
 		} else if (selectedConfig.staticAmount != null) {
 			setAmount(String(selectedConfig.staticAmount));
 		}
 
-		setCurrency(selectedConfig.currency || "USD");
+		setCurrency(
+			configHasRate && baseRecord?.currency ? baseRecord.currency : selectedConfig.currency,
+		);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [taxConfigId, effectiveBaseRecordId, mode.kind]);
 
@@ -220,6 +224,16 @@ export function CreateTaxRecordDialog({
 			description: description || null,
 		};
 		try {
+			if (
+				configHasRate &&
+				mode.kind === "create" &&
+				baseRecord &&
+				currency !== baseRecord.currency &&
+				!userTouchedAmount
+			) {
+				toast.error("Enter the converted tax amount for the selected currency.");
+				return;
+			}
 			if (mode.kind === "edit") {
 				await apiPatch(`/api/tax-records/${mode.record.id}`, body);
 			} else {
@@ -230,12 +244,9 @@ export function CreateTaxRecordDialog({
 			onModeChange({ kind: "create" });
 			onOpenChange(false);
 		} catch (err) {
-			toast.error(
-				mode.kind === "edit"
-					? "Failed to update record"
-					: "Failed to create record",
-				{ description: err instanceof Error ? err.message : undefined },
-			);
+			toast.error(mode.kind === "edit" ? "Failed to update record" : "Failed to create record", {
+				description: err instanceof Error ? err.message : undefined,
+			});
 		}
 	}
 
@@ -256,26 +267,28 @@ export function CreateTaxRecordDialog({
 					<DialogDescription>
 						{mode.kind === "edit"
 							? "Update this tax record."
-							: "Tax expense entry."}
+							: "Estimate a tax amount, then link the payment when paid."}
 					</DialogDescription>
 				</DialogHeader>
 				<form onSubmit={submit} className="space-y-4">
 					<div className="space-y-2">
 						<Label>Tax Type</Label>
-						<Select value={taxConfigId} onValueChange={onConfigChange}>
+						<Select
+							value={taxConfigId || "_noneConfig"}
+							onValueChange={(v) => onConfigChange(v === "_noneConfig" ? "" : v)}
+						>
 							<SelectTrigger>
 								<SelectValue placeholder="(none)" />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="">(none)</SelectItem>
+								<SelectItem value="_noneConfig">(none)</SelectItem>
 								{configs?.map((c) => {
 									const parts: string[] = [];
 									if (c.rate > 0) parts.push(`${c.rate}%`);
 									if (c.staticAmount != null) {
 										parts.push(`${c.staticAmount.toFixed(2)} ${c.currency}`);
 									}
-									const suffix =
-										parts.length > 0 ? ` (${parts.join(" · ")})` : "";
+									const suffix = parts.length > 0 ? ` (${parts.join(" · ")})` : "";
 									return (
 										<SelectItem key={c.id} value={c.id}>
 											{c.name}
@@ -316,103 +329,97 @@ export function CreateTaxRecordDialog({
 
 					<>
 						{mode.kind === "create" && configHasRate && (
-								<div className="space-y-2">
-									<Label>Base income record</Label>
-									<Select
-										value={effectiveBaseRecordId}
-										onValueChange={onBaseRecordChange}
-									>
-										<SelectTrigger>
-											<SelectValue placeholder="(auto: latest income)" />
-										</SelectTrigger>
-										<SelectContent>
-											{scopedIncome.length > 0 && (
-												<>
-													<SelectItem value="_section_scoped" disabled>
-														— Same tax type —
+							<div className="space-y-2">
+								<Label>Base income record</Label>
+								<Select value={effectiveBaseRecordId} onValueChange={onBaseRecordChange}>
+									<SelectTrigger>
+										<SelectValue placeholder="Choose income" />
+									</SelectTrigger>
+									<SelectContent>
+										{scopedIncome.length > 0 && (
+											<>
+												<SelectItem value="_section_scoped" disabled>
+													— Same tax type —
+												</SelectItem>
+												{scopedIncome.map((r) => (
+													<SelectItem key={r.id} value={r.id}>
+														{r.date.slice(0, 7)} · {r.amount?.toFixed(2) ?? "—"}{" "}
+														{r.currency ?? "USD"} {r.description ? `· ${r.description}` : ""}
 													</SelectItem>
-													{scopedIncome.map((r) => (
+												))}
+											</>
+										)}
+										{incomeRecords.length > scopedIncome.length && (
+											<>
+												<SelectItem value="_section_all" disabled>
+													— Any tax type —
+												</SelectItem>
+												{incomeRecords
+													.filter((r) => !scopedIncome.includes(r))
+													.map((r) => (
 														<SelectItem key={r.id} value={r.id}>
-															{r.date.slice(0, 7)} ·{" "}
-															{r.amount?.toFixed(2) ?? "—"}{" "}
-															{r.description ? `· ${r.description}` : ""}
+															{r.date.slice(0, 7)} · {r.amount?.toFixed(2) ?? "—"}{" "}
+															{r.currency ?? "USD"} · {r.taxConfigName ?? "—"}
 														</SelectItem>
 													))}
-												</>
-											)}
-											{incomeRecords.length > scopedIncome.length && (
-												<>
-													<SelectItem value="_section_all" disabled>
-														— Any tax type —
-													</SelectItem>
-													{incomeRecords.map((r) => (
-														<SelectItem key={r.id} value={r.id}>
-															{r.date.slice(0, 7)} ·{" "}
-															{r.amount?.toFixed(2) ?? "—"} ·{" "}
-															{r.taxConfigName ?? "—"}
-														</SelectItem>
-													))}
-												</>
-											)}
-											{incomeRecords.length === 0 && (
-												<SelectItem value="_none" disabled>
-													(no income records — amount will be 0)
-												</SelectItem>
-											)}
-										</SelectContent>
-									</Select>
-									{baseRecord && selectedConfig && (
-										<p className="text-xs text-muted-foreground">
-											{baseRecord.amount?.toFixed(2) ?? "0"} ×{" "}
-											{selectedConfig.rate}% ={" "}
-											<span className="font-medium">
-												{baseRecord.amount != null
-													? (
-															Math.round(
-																((baseRecord.amount * selectedConfig.rate) /
-																	100) *
-																	100,
-															) / 100
-														).toFixed(2)
-													: "0"}{" "}
-												{currency}
-											</span>
-										</p>
-									)}
-								</div>
-							)}
-
-							<div className="grid grid-cols-3 gap-4">
-								<div className="col-span-2 space-y-2">
-									<Label htmlFor="rec-amount">Amount</Label>
-									<Input
-										id="rec-amount"
-										type="number"
-										step="0.01"
-										min="0"
-										value={amount}
-										onChange={(e) => {
-											setAmount(e.target.value);
-											setUserTouchedAmount(true);
-										}}
-									/>
-								</div>
-								<div className="space-y-2">
-									<Label htmlFor="rec-currency">Currency</Label>
-									<Select value={currency} onValueChange={setCurrency}>
-										<SelectTrigger id="rec-currency">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											{CURRENCIES.map((c) => (
-												<SelectItem key={c} value={c}>
-													{currencyLabel(c)}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								</div>
+											</>
+										)}
+										{incomeRecords.length === 0 && (
+											<SelectItem value="_none" disabled>
+												(No income records)
+											</SelectItem>
+										)}
+									</SelectContent>
+								</Select>
+								{baseRecord && selectedConfig && (
+									<p className="text-xs text-muted-foreground">
+										{baseRecord.amount?.toFixed(2) ?? "0"} {baseRecord.currency} ×{" "}
+										{selectedConfig.rate}% ={" "}
+										<span className="font-medium">
+											{baseRecord.amount != null
+												? (
+														Math.round(((baseRecord.amount * selectedConfig.rate) / 100) * 100) /
+														100
+													).toFixed(2)
+												: "0"}{" "}
+											{currency}
+										</span>
+									</p>
+								)}
 							</div>
+						)}
+
+						<div className="grid grid-cols-3 gap-4">
+							<div className="col-span-2 space-y-2">
+								<Label htmlFor="rec-amount">Amount</Label>
+								<Input
+									id="rec-amount"
+									type="number"
+									step="0.01"
+									min="0"
+									value={amount}
+									onChange={(e) => {
+										setAmount(e.target.value);
+										setUserTouchedAmount(true);
+									}}
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="rec-currency">Currency</Label>
+								<Select value={currency} onValueChange={setCurrency}>
+									<SelectTrigger id="rec-currency">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{CURRENCIES.map((c) => (
+											<SelectItem key={c} value={c}>
+												{currencyLabel(c)}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
+						</div>
 					</>
 
 					<div className="space-y-2">

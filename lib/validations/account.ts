@@ -1,3 +1,4 @@
+import { money, currencyCode } from "./money";
 import { z } from "zod";
 
 export const ACCOUNT_TYPES = [
@@ -16,11 +17,8 @@ export const accountSchema = z.object({
 	name: z.string().min(1, "Name required").max(120),
 	type: z.enum(ACCOUNT_TYPES).optional(),
 	// Negative balances are allowed (liabilities).
-	balance: z
-		.union([z.number(), z.string()])
-		.transform((v) => Number(v))
-		.pipe(z.number().finite("Balance must be a number")),
-	currency: z.string().length(3).optional(),
+	balance: money,
+	currency: currencyCode.optional(),
 	isDefault: z.boolean().optional(),
 });
 

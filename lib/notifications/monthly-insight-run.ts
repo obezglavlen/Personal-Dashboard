@@ -1,3 +1,4 @@
+import { originalTotals } from "@/lib/format";
 import { generateText } from "ai";
 import { CHAT_MODEL, getOpenRouter, REASONING_EFFORT } from "@/lib/ai/openrouter";
 import { prisma } from "@/lib/db";
@@ -41,9 +42,7 @@ async function llmNarrative(
 			},
 		});
 		const t = text.trim();
-		return t
-			? `<b>📊 ${escapeHtml(label)} — spending insight</b>\n\n${t}`
-			: null;
+		return t ? `<b>📊 ${escapeHtml(label)} — spending insight</b>\n\n${t}` : null;
 	} catch (e) {
 		console.error("Monthly insight LLM failed, using template:", e);
 		return null;
@@ -105,16 +104,14 @@ export async function sendMonthlyInsights(
 				getRates(base),
 			]);
 
-			const summary = summarizeSpending(
-				current.map(mapE),
-				prior.map(mapE),
-				base,
-				rates,
-			);
+			const summary = summarizeSpending(current.map(mapE), prior.map(mapE), base, rates);
 			// Zero-spend gate: buildInsightMessage returns null when there's nothing
 			// to report. Check it BEFORE the LLM so we neither send a pointless "$0"
 			// message nor waste an LLM call; then prefer the LLM narrative if any.
-			const fallback = buildInsightMessage(summary, label, base);
+			const unavailable = !Number.isFinite(summary.total) || !Number.isFinite(summary.priorTotal);
+			const fallback = unavailable
+				? `📊 ${label} · Rate unavailable\nSpending ${escapeHtml(originalTotals(current.map(mapE)))}\nPrevious month ${escapeHtml(originalTotals(prior.map(mapE)))}`
+				: buildInsightMessage(summary, label, base);
 			if (!fallback) {
 				await prisma.userSettings.update({
 					where: { userId: s.userId },
@@ -122,7 +119,9 @@ export async function sendMonthlyInsights(
 				});
 				continue;
 			}
-			const message = (await llmNarrative(summary, label, base)) ?? fallback;
+			const message = unavailable
+				? fallback
+				: ((await llmNarrative(summary, label, base)) ?? fallback);
 
 			await sendTelegramMessage(chatId, message);
 			// Stamp only after a successful send, so a failed send retries next run.

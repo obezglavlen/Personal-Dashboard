@@ -1,16 +1,11 @@
 "use client";
 
 import { Bell, Database, Download, Lock, Upload, User } from "lucide-react";
+import { mutate } from "swr";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
 	Dialog,
 	DialogContent,
@@ -56,6 +51,7 @@ export function SettingsClient() {
 	const importModeRef = useRef<"merge" | "replace">("merge");
 	const [importing, setImporting] = useState(false);
 	const [pendingFile, setPendingFile] = useState<File | null>(null);
+	const [preview, setPreview] = useState<{ version: number; counts: string } | null>(null);
 	const [confirmReplace, setConfirmReplace] = useState(false);
 
 	useEffect(() => {
@@ -81,9 +77,7 @@ export function SettingsClient() {
 			await apiPut("/api/settings", { name });
 			toast.success("Profile saved");
 		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Failed to save profile",
-			);
+			toast.error(err instanceof Error ? err.message : "Failed to save profile");
 		}
 	}
 
@@ -113,16 +107,11 @@ export function SettingsClient() {
 				notifyTotalNet,
 				// Clamp into the API's accepted [1,100]; a cleared field coerces to 0
 				// (Number("") === 0), which would otherwise 400 the entire save.
-				budgetAlertThreshold: Math.min(
-					100,
-					Math.max(1, Math.round(budgetAlertThreshold) || 80),
-				),
+				budgetAlertThreshold: Math.min(100, Math.max(1, Math.round(budgetAlertThreshold) || 80)),
 			});
 			toast.success("Notification settings saved");
 		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Failed to save notifications",
-			);
+			toast.error(err instanceof Error ? err.message : "Failed to save notifications");
 		} finally {
 			setSavingNotif(false);
 		}
@@ -161,12 +150,24 @@ export function SettingsClient() {
 		const file = e.target.files?.[0];
 		e.target.value = ""; // allow re-selecting the same file
 		if (!file) return;
+		try {
+			const bundle = JSON.parse(await file.text());
+			const counts = Object.entries(bundle.data ?? {})
+				.filter(([, v]) => Array.isArray(v))
+				.map(([key, v]) => key + " " + (v as unknown[]).length)
+				.join(" · ");
+			setPreview({ version: bundle.version, counts });
+		} catch {
+			toast.error("Invalid JSON file");
+			return;
+		}
 		if (importModeRef.current === "replace") {
 			setPendingFile(file);
 			setConfirmReplace(true);
 			return;
 		}
-		await runImport(file, false);
+		setPendingFile(file);
+		setConfirmReplace(true);
 	}
 
 	async function runImport(file: File, replace: boolean) {
@@ -177,6 +178,9 @@ export function SettingsClient() {
 				imported: Record<string, number>;
 				skipped: number;
 			}>(`/api/import${replace ? "?mode=replace" : ""}`, bundle);
+			await mutate((key) => typeof key === "string" && key.startsWith("/api/"), undefined, {
+				revalidate: true,
+			});
 			const counts = Object.entries(res.imported)
 				.filter(([, n]) => n > 0)
 				.map(([k, n]) => `${n} ${k}`)
@@ -196,9 +200,7 @@ export function SettingsClient() {
 	return (
 		<div className="space-y-4 sm:space-y-6">
 			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-					Settings
-				</h1>
+				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Settings</h1>
 				<p className="text-sm text-muted-foreground sm:text-base">
 					Manage your account and security.
 				</p>
@@ -216,11 +218,7 @@ export function SettingsClient() {
 						<form onSubmit={saveProfile} className="space-y-4">
 							<div className="space-y-2">
 								<Label htmlFor="settings-name">Name</Label>
-								<Input
-									id="settings-name"
-									value={name}
-									onChange={(e) => setName(e.target.value)}
-								/>
+								<Input id="settings-name" value={name} onChange={(e) => setName(e.target.value)} />
 							</div>
 							<div className="space-y-2">
 								<Label htmlFor="settings-email">Email</Label>
@@ -277,19 +275,32 @@ export function SettingsClient() {
 					</CardHeader>
 					<CardContent className="space-y-4">
 						<p role="alert" className="text-sm text-destructive">
-							This is a partial JSON export, not a complete backup. It includes
-							only bookmarks, notes, tasks, subscriptions, expenses, income, tax
-							configs and tax records. Not included: limits (budgets), financial
-							accounts, savings goals, recurring transactions, calendar events,
-							user settings, tag catalog and net-worth history. Do not rely on it
+							This is a partial JSON export, not a complete backup. It includes only bookmarks,
+							notes, tasks, subscriptions, expenses, income, tax configs and tax records. Not
+							included: limits (budgets), financial accounts, savings goals, recurring transactions,
+							calendar events, user settings, tag catalog and net-worth history. Do not rely on it
 							as your only backup.
 						</p>
 						<p className="text-xs text-muted-foreground">
-							Import creates new IDs and timestamps. Subscription last-posted
-							state is not restored, so automatic expenses may post again; tax
-							record dates become the first day of their month.
+							Import creates new IDs and timestamps. Subscription last-posted state is omitted.
+							Imported subscriptions start paused; tax record dates become the first day of their
+							month.
 						</p>
 						<div className="flex flex-wrap gap-2">
+							<Button asChild>
+								<a href="/api/export?version=2">
+									<Download className="h-4 w-4" />
+									Personal backup (v2)
+								</a>
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								disabled={importing}
+								onClick={() => pickFile("replace")}
+							>
+								Restore personal backup
+							</Button>
 							<Button asChild variant="outline">
 								<a href="/api/export">
 									<Download className="h-4 w-4" /> Export partial JSON
@@ -314,10 +325,9 @@ export function SettingsClient() {
 							</Button>
 						</div>
 						<p className="text-xs text-muted-foreground">
-							Merge adds imported records. Replace deletes only current
-							bookmarks, notes, tasks, subscriptions, expenses, income, tax
-							configs and tax records first; omitted datasets are not changed.
-							Replace refuses files missing any included dataset or containing
+							Merge adds imported records. Replace deletes only current bookmarks, notes, tasks,
+							subscriptions, expenses, income, tax configs and tax records first; omitted datasets
+							are not changed. Replace refuses files missing any included dataset or containing
 							invalid rows.
 						</p>
 						<input
@@ -336,9 +346,8 @@ export function SettingsClient() {
 							<Bell className="h-4 w-4" /> Notifications
 						</CardTitle>
 						<CardDescription>
-							Get a daily Telegram digest of upcoming renewals, limits near or
-							over cap, overdue tasks, and calendar events you asked to be
-							reminded about.
+							Get a daily Telegram digest of upcoming renewals, limits near or over cap, overdue
+							tasks, and calendar events you asked to be reminded about.
 						</CardDescription>
 					</CardHeader>
 					<CardContent>
@@ -405,11 +414,7 @@ export function SettingsClient() {
 										set: setNotifyTotalNet,
 									},
 								].map((row) => (
-									<label
-										key={row.id}
-										htmlFor={row.id}
-										className="flex items-center gap-2 text-sm"
-									>
+									<label key={row.id} htmlFor={row.id} className="flex items-center gap-2 text-sm">
 										<input
 											id={row.id}
 											type="checkbox"
@@ -422,35 +427,25 @@ export function SettingsClient() {
 								))}
 							</fieldset>
 							<div className="space-y-2">
-								<Label htmlFor="settings-budget-threshold">
-									Limit alert threshold (%)
-								</Label>
+								<Label htmlFor="settings-budget-threshold">Limit alert threshold (%)</Label>
 								<Input
 									id="settings-budget-threshold"
 									type="number"
 									min={1}
 									max={100}
 									value={budgetAlertThreshold}
-									onChange={(e) =>
-										setBudgetAlertThreshold(Number(e.target.value))
-									}
+									onChange={(e) => setBudgetAlertThreshold(Number(e.target.value))}
 									className="w-28"
 								/>
 								<p className="text-xs text-muted-foreground">
-									A limit is flagged in the digest once spending reaches this
-									percent of its cap.
+									A limit is flagged in the digest once spending reaches this percent of its cap.
 								</p>
 							</div>
 							<div className="flex flex-wrap gap-2">
 								<Button type="submit" disabled={savingNotif}>
 									{savingNotif ? "Saving…" : "Save"}
 								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									onClick={sendTest}
-									disabled={testingNotif}
-								>
+								<Button type="button" variant="outline" onClick={sendTest} disabled={testingNotif}>
 									{testingNotif ? "Sending…" : "Send test message"}
 								</Button>
 								<Button
@@ -467,21 +462,32 @@ export function SettingsClient() {
 				</Card>
 			</div>
 
-			<Dialog
-				open={confirmReplace}
-				onOpenChange={(o) => !o && setConfirmReplace(false)}
-			>
+			<Dialog open={confirmReplace} onOpenChange={(o) => !o && setConfirmReplace(false)}>
 				<DialogContent>
 					<DialogHeader>
-						<DialogTitle>Replace covered data?</DialogTitle>
+						<DialogTitle>
+							{preview?.version === 2
+								? "Restore personal backup?"
+								: importModeRef.current === "merge"
+									? "Merge imported records?"
+									: "Replace covered data?"}
+						</DialogTitle>
 						<DialogDescription>
-							This permanently deletes your current bookmarks, notes, tasks,
-							subscriptions, expenses, income, tax configs and tax records, then
-							imports the file. It does not delete limits, financial accounts,
-							goals, recurring transactions, calendar events, settings, tags or
-							net-worth history. This cannot be undone.
+							{preview?.version === 2 ? (
+								"This replaces your personal records, accounts, statements and preferences. Your login and Telegram connection stay in place."
+							) : importModeRef.current === "merge" ? (
+								"Add these records to your dashboard. Imported subscriptions start paused."
+							) : (
+								<>
+									This permanently deletes your current bookmarks, notes, tasks, subscriptions,
+									expenses, income, tax configs and tax records, then imports the file. It does not
+									delete limits, financial accounts, goals, recurring transactions, calendar events,
+									settings, tags or net-worth history. This cannot be undone.
+								</>
+							)}
 						</DialogDescription>
 					</DialogHeader>
+					<p className="text-sm break-words">{preview?.counts}</p>
 					<DialogFooter>
 						<Button
 							variant="outline"
@@ -495,10 +501,18 @@ export function SettingsClient() {
 						</Button>
 						<Button
 							variant="destructive"
-							onClick={() => pendingFile && runImport(pendingFile, true)}
+							onClick={() =>
+								pendingFile && runImport(pendingFile, importModeRef.current === "replace")
+							}
 							disabled={importing || !pendingFile}
 						>
-							{importing ? "Replacing…" : "Replace covered data"}
+							{importing
+								? "Importing…"
+								: preview?.version === 2
+									? "Restore backup"
+									: importModeRef.current === "merge"
+										? "Merge records"
+										: "Replace covered data"}
 						</Button>
 					</DialogFooter>
 				</DialogContent>

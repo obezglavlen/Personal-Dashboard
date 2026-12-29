@@ -5,7 +5,6 @@ import { currentMonthRange } from "@/lib/budget";
 import { syncTags } from "@/lib/api/tags";
 import { daysUntil, nextRenewal, type Period } from "@/lib/subscriptions";
 import {
-	buildAccountData,
 	buildBookmarkData,
 	buildBudgetData,
 	buildGoalData,
@@ -13,6 +12,9 @@ import {
 	buildSubscriptionData,
 	buildTaskData,
 } from "@/lib/api/build-data";
+import { budgetProgress } from "@/lib/budget";
+import { getRates } from "@/lib/rates";
+import { createAccount } from "@/lib/api/finance";
 import { createLedgerEntry } from "@/lib/api/ledger";
 import { accountSchema } from "@/lib/validations/account";
 import { bookmarkSchema } from "@/lib/validations/bookmark";
@@ -41,10 +43,7 @@ import { taskSchema } from "@/lib/validations/task";
 const DEFAULT_LIMIT = 200;
 const MAX_LIMIT = 500;
 
-const dateString = z
-	.string()
-	.describe("ISO date, e.g. 2026-06-01")
-	.optional();
+const dateString = z.string().describe("ISO date, e.g. 2026-06-01").optional();
 
 /** Sum `amount` per currency code → `{ USD: 123.45, EUR: 67.8 }`. */
 function sumByCurrency(rows: { amount: number; currency: string }[]) {
@@ -67,10 +66,7 @@ export function buildTools(userId: string) {
 			inputSchema: z.object({
 				from: dateString,
 				to: dateString,
-				tag: z
-					.string()
-					.describe("Only expenses carrying this tag (case-insensitive)")
-					.optional(),
+				tag: z.string().describe("Only expenses carrying this tag (case-insensitive)").optional(),
 				limit: z.number().int().optional(),
 			}),
 			execute: async ({ from, to, tag, limit }) => {
@@ -116,11 +112,12 @@ export function buildTools(userId: string) {
 
 		getBudgets: tool({
 			description:
-				"List the user's limits (monthly spending caps) with how much has been spent against each this calendar month. Spent is grouped by currency and not FX-converted. Use to answer 'am I over any limit?'.",
+				"List the user's limits (monthly spending caps) with how much has been spent against each this calendar month. Use progress for converted values and missing-rate status. Use to answer 'am I over any limit?'.",
 			inputSchema: z.object({}),
 			execute: async () => {
 				const { start, end } = currentMonthRange();
-				const [budgets, monthExpenses] = await Promise.all([
+				const [settings, budgets, monthExpenses] = await Promise.all([
+					prisma.userSettings.findUnique({ where: { userId }, select: { currency: true } }),
 					prisma.budget.findMany({
 						where: { userId },
 						select: {
@@ -132,18 +129,21 @@ export function buildTools(userId: string) {
 						},
 					}),
 					prisma.expense.findMany({
-						where: { userId, date: { gte: start, lt: end } },
-						select: { amount: true, currency: true, tags: true },
+						where: { userId, date: { gte: start, lt: end, lte: new Date() } },
+						select: { amount: true, currency: true, tags: true, date: true },
 					}),
 				]);
+				const currency = settings?.currency ?? "USD";
+				const rates = await getRates(currency);
+				const expenses = monthExpenses.map((e) => ({
+					...e,
+					date: e.date.toISOString(),
+					amount: Number(e.amount),
+				}));
 				return budgets.map((b) => {
 					const tagSet = new Set(b.tags.map((t) => t.toLowerCase()));
 					const matching = monthExpenses
-						.filter(
-							(e) =>
-								tagSet.size === 0 ||
-								e.tags.some((t) => tagSet.has(t.toLowerCase())),
-						)
+						.filter((e) => tagSet.size === 0 || e.tags.some((t) => tagSet.has(t.toLowerCase())))
 						.map((e) => ({
 							amount: Number(e.amount),
 							currency: e.currency,
@@ -155,6 +155,8 @@ export function buildTools(userId: string) {
 						period: b.period,
 						tags: b.tags,
 						spentThisMonthByCurrency: sumByCurrency(matching),
+						displayCurrency: currency,
+						progress: budgetProgress({ ...b, amount: Number(b.amount) }, expenses, currency, rates),
 					};
 				});
 			},
@@ -179,11 +181,7 @@ export function buildTools(userId: string) {
 				const ref = new Date();
 				const items = subs.map((s) => {
 					const price = Number(s.price);
-					const next = nextRenewal(
-						s.startDate.toISOString(),
-						s.period as Period,
-						ref,
-					);
+					const next = nextRenewal(s.startDate.toISOString(), s.period as Period, ref);
 					return {
 						name: s.name,
 						price,
@@ -284,8 +282,7 @@ export function buildTools(userId: string) {
 						target,
 						current,
 						currency: g.currency,
-						percentComplete:
-							target > 0 ? Math.round((current / target) * 100) : 0,
+						percentComplete: target > 0 ? Math.round((current / target) * 100) : 0,
 					};
 				});
 			},
@@ -341,7 +338,7 @@ export function buildTools(userId: string) {
 
 		getTaxRecords: tool({
 			description:
-				"List the user's tax records (tax expenses), optionally filtered by date range. Totals grouped by currency.",
+				"List the user's tax estimates and payment status. Paid amounts are already in expenses, optionally filtered by date range. Totals grouped by currency.",
 			inputSchema: z.object({
 				from: dateString,
 				to: dateString,
@@ -366,12 +363,16 @@ export function buildTools(userId: string) {
 						amount: true,
 						currency: true,
 						date: true,
+						status: true,
+						paymentId: true,
 						description: true,
 					},
 				});
 				const records = rows.map((r) => ({
 					amount: r.amount === null ? null : Number(r.amount),
 					currency: r.currency,
+					status: r.status,
+					paymentId: r.paymentId,
 					date: r.date.toISOString().slice(0, 10),
 					description: r.description,
 				}));
@@ -416,8 +417,7 @@ export function buildTools(userId: string) {
 		}),
 
 		getBookmarks: tool({
-			description:
-				"List the user's bookmarks, optionally filtered by category.",
+			description: "List the user's bookmarks, optionally filtered by category.",
 			inputSchema: z.object({
 				category: z.string().optional(),
 				limit: z.number().int().optional(),
@@ -442,10 +442,7 @@ export function buildTools(userId: string) {
 			description:
 				"Get current currency exchange rates relative to `base`. rates[X] = units of X per 1 base, so to convert an amount in X into base, divide by rates[X]. Call this when the user wants figures combined into a single currency.",
 			inputSchema: z.object({
-				base: z
-					.string()
-					.describe("ISO 4217 base currency code, e.g. USD")
-					.default("USD"),
+				base: z.string().describe("ISO 4217 base currency code, e.g. USD").default("USD"),
 			}),
 			execute: async ({ base }) => {
 				const code = base.toUpperCase();
@@ -482,8 +479,14 @@ export function buildTools(userId: string) {
 			inputSchema: expenseSchema,
 			needsApproval: true,
 			execute: async (input) => {
-				const row = await createLedgerEntry("expense", userId, input);
-				await syncTags(userId, row.tags);
+				const preferences = await prisma.userSettings.findUnique({
+					where: { userId },
+					select: { currency: true },
+				});
+				const row = await createLedgerEntry("expense", userId, {
+					...input,
+					currency: input.currency ?? preferences?.currency ?? "USD",
+				});
 				return {
 					id: row.id,
 					name: row.name,
@@ -578,11 +581,14 @@ export function buildTools(userId: string) {
 				"Create a recurring subscription. `period` is monthly|annual, `startDate` is an optional ISO date, `autoExpense` auto-posts an expense on each renewal. Needs user approval before it is saved.",
 			// Account selection is UI-only for now: the model cannot resolve
 			// account ids, so postings fall back to the user's default.
-			inputSchema: subscriptionSchema.omit({ accountId: true }),
+			inputSchema: subscriptionSchema.omit({ accountId: true, postingChoice: true }),
 			needsApproval: true,
 			execute: async (input) => {
 				const row = await prisma.subscription.create({
-					data: buildSubscriptionData(input, userId),
+					data: {
+						...buildSubscriptionData(input, userId),
+						...(input.autoExpense ? { lastPostedAt: new Date() } : {}),
+					},
 				});
 				await syncTags(userId, row.tags);
 				return {
@@ -599,7 +605,7 @@ export function buildTools(userId: string) {
 		createGoal: tool({
 			description:
 				"Create a savings goal with a positive `target` and optional starting `current` amount. Needs user approval before it is saved.",
-			inputSchema: goalSchema,
+			inputSchema: goalSchema.omit({ accountId: true }),
 			needsApproval: true,
 			execute: async (input) => {
 				const row = await prisma.goal.create({
@@ -623,9 +629,7 @@ export function buildTools(userId: string) {
 			inputSchema: accountSchema.omit({ isDefault: true }),
 			needsApproval: true,
 			execute: async (input) => {
-				const row = await prisma.financialAccount.create({
-					data: buildAccountData(input, userId),
-				});
+				const row = await createAccount(userId, input);
 				return {
 					id: row.id,
 					name: row.name,

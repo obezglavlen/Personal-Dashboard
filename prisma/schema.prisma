@@ -35,6 +35,11 @@ model User {
   recurringTransactions RecurringTransaction[]
   tags              Tag[]
   calendarEvents    CalendarEvent[]
+  movements AccountMovement[]
+  transfers Transfer[]
+  postings PostedOccurrence[]
+  imports ImportedBundle[]
+  reminders SentReminder[]
 }
 
 // Per-user tag catalog: the shared set of tags used for autocomplete across all
@@ -183,7 +188,7 @@ model Subscription {
   // Account debited by auto-posted renewals; null falls back to the user's
   // default FinancialAccount at posting time.
   accountId String?
-  account   FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  account   FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -214,6 +219,9 @@ model TaxRecord {
   id          String     @id @default(cuid())
   userId      String
   taxConfigId String?
+  status String @default("estimated")
+  paymentId String? @unique
+  payment Expense? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   date        DateTime
   amount      Decimal?   @db.Decimal(10, 2)
   currency    String     @default("USD")
@@ -246,7 +254,7 @@ model Income {
   updatedAt   DateTime   @updatedAt
   user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   taxConfig   TaxConfig? @relation(fields: [taxConfigId], references: [id], onDelete: SetNull)
-  account     FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  account     FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
   @@index([userId])
   @@index([date])
@@ -254,6 +262,7 @@ model Income {
 }
 
 model Expense {
+  taxPayment TaxRecord?
   id          String   @id @default(cuid())
   userId      String
   name        String
@@ -270,7 +279,7 @@ model Expense {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  account     FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  account     FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
   @@index([userId])
   @@index([userId, date])
@@ -312,11 +321,18 @@ model FinancialAccount {
   incomes               Income[]
   subscriptions         Subscription[]
   recurringTransactions RecurringTransaction[]
+  movements AccountMovement[]
+  sentTransfers Transfer[] @relation("source")
+  receivedTransfers Transfer[] @relation("destination")
+  goals Goal[]
 
   @@index([userId])
 }
 
 model Goal {
+  accountId String?
+  account FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  transfers Transfer[]
   id        String   @id @default(cuid())
   userId    String
   name      String
@@ -350,7 +366,7 @@ model RecurringTransaction {
   // Account debited (expense) or credited (income) by auto-posted rows; null
   // falls back to the user's default FinancialAccount at posting time.
   accountId    String?
-  account      FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  account      FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -423,5 +439,67 @@ model CalendarEvent {
 
   @@index([userId])
   @@index([userId, startAt])
+  @@unique([userId, seriesId, overrideDate])
   @@index([seriesId])
+}
+
+model AccountMovement {
+  id String @id @default(cuid())
+  userId String
+  accountId String
+  kind String
+  sourceId String?
+  label String
+  date DateTime
+  amount Decimal @db.Decimal(14,2)
+  currency String
+  delta Decimal @db.Decimal(14,2)
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account FinancialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  @@index([userId, accountId, createdAt])
+}
+
+model Transfer {
+  id String @id @default(cuid())
+  userId String
+  fromId String
+  toId String
+  sent Decimal @db.Decimal(14,2)
+  received Decimal @db.Decimal(14,2)
+  date DateTime
+  reversedAt DateTime?
+  goalId String?
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  from FinancialAccount @relation("source", fields: [fromId], references: [id], onDelete: Restrict)
+  to FinancialAccount @relation("destination", fields: [toId], references: [id], onDelete: Restrict)
+  goal Goal? @relation(fields: [goalId], references: [id], onDelete: Restrict)
+  @@index([userId, date])
+}
+
+model PostedOccurrence {
+  id String @id @default(cuid())
+  userId String
+  scheduleId String
+  kind String
+  date DateTime
+  entryId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, kind, scheduleId, date])
+  @@index([userId, entryId])
+}
+
+model ImportedBundle {
+  userId String
+  digest String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, digest])
+}
+
+model SentReminder {
+  userId String
+  eventId String
+  startAt DateTime
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, eventId, startAt])
 }

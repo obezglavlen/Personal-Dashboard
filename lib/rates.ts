@@ -5,18 +5,16 @@
  * {@link import("@/lib/format").convertToBase}.
  *
  * Shared by the `/api/rates` proxy (browser) and the notification digest (cron).
- * Returns an empty map on any failure; callers then leave amounts unconverted
- * rather than throwing.
+ * Returns an empty map on failure so clients can display unavailable conversions.
  */
 type RateRow = { date: string; base: string; quote: string; rate: number };
 
 export async function getRates(base: string): Promise<Record<string, number>> {
 	const b = base.toUpperCase();
 	try {
-		const res = await fetch(
-			`https://api.frankfurter.dev/v2/rates?base=${encodeURIComponent(b)}`,
-			{ next: { revalidate: 3600 } },
-		);
+		const res = await fetch(`https://api.frankfurter.dev/v2/rates?base=${encodeURIComponent(b)}`, {
+			next: { revalidate: 3600 },
+		});
 		if (!res.ok) return {};
 		const rows = (await res.json()) as RateRow[];
 		const rates: Record<string, number> = {};

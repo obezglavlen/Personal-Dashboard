@@ -1,24 +1,11 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import {
-	Cell,
-	Legend,
-	Pie,
-	PieChart,
-	ResponsiveContainer,
-	Tooltip,
-} from "recharts";
+import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { convertToBase, formatMoney } from "@/lib/format";
+import { convertToBase, formatMoney, originalTotals } from "@/lib/format";
 import { useCurrency } from "@/lib/hooks/use-currency";
 import { useHistoricalRates } from "@/lib/hooks/use-historical-rates";
 import { useResource } from "@/lib/hooks/use-resource";
@@ -34,6 +21,7 @@ import type { Subscription } from "../subscriptions/subscription-client";
 import { TotalNetChart } from "../total-net-chart";
 
 type TaxRecord = {
+	status: string;
 	id: string;
 	date: string;
 	amount: number | null;
@@ -41,6 +29,7 @@ type TaxRecord = {
 };
 
 type Income = {
+	description: string | null;
 	id: string;
 	date: string;
 	amount: number | null;
@@ -48,6 +37,7 @@ type Income = {
 };
 
 type Expense = {
+	name: string;
 	id: string;
 	amount: number;
 	currency: string;
@@ -78,12 +68,16 @@ function perMonth(s: Subscription): number {
 }
 
 export function ReportsClient() {
-	const { items: records } = useResource<TaxRecord>("/api/tax-records");
-	const { items: incomeItems } = useResource<Income>("/api/income");
-	const { items: expenses } = useResource<Expense>("/api/expenses");
-	const { items: subs } = useResource<Subscription>("/api/subscriptions");
+	const taxes = useResource<TaxRecord>("/api/tax-records");
+	const records = taxes.items;
+	const income = useResource<Income>("/api/income");
+	const incomeItems = income.items;
+	const spending = useResource<Expense>("/api/expenses");
+	const expenses = spending.items;
+	const subscriptions = useResource<Subscription>("/api/subscriptions");
+	const subs = subscriptions.items;
 	const { currency } = useCurrency();
-	const { ratesForDate } = useHistoricalRates(currency);
+	const { ratesForDate, hasSnapshots } = useHistoricalRates(currency);
 
 	const [rangeKey, setRangeKey] = useState<RangeKey | "custom">("this-month");
 	const [customFrom, setCustomFrom] = useState("");
@@ -122,37 +116,38 @@ export function ReportsClient() {
 	);
 
 	// Income / expense / net over the selected range, in the global currency.
+	const today = new Date().toISOString().slice(0, 10);
+	const inPeriod = useCallback(
+		(r: { date: string }) => isInRange(r.date, range) && r.date.slice(0, 10) <= today,
+		[range, today],
+	);
 	const summary = useMemo(() => {
 		let income = 0;
 		let expense = 0;
 		for (const r of incomeItems) {
-			if (r.amount == null || !isInRange(r.date, range)) continue;
+			if (r.amount == null || !inPeriod(r)) continue;
 			income += toBase(r.amount, r.currency ?? currency, r.date);
 		}
-		for (const r of records) {
-			if (r.amount == null || !isInRange(r.date, range)) continue;
-			expense += toBase(r.amount, r.currency ?? currency, r.date);
-		}
 		for (const e of expenses) {
-			if (isInRange(e.date, range)) {
+			if (inPeriod(e)) {
 				expense += toBase(e.amount, e.currency, e.date);
 			}
 		}
 		return { income, expense, net: income - expense };
-	}, [records, incomeItems, expenses, toBase, currency, range]);
+	}, [incomeItems, expenses, toBase, currency, inPeriod]);
 
 	// Expense total over the range, grouped by first tag (primary category).
 	const byCategory = useMemo(() => {
 		const map = new Map<string, number>();
 		for (const e of expenses) {
-			if (!isInRange(e.date, range)) continue;
-			const cat = e.tags[0] ?? "Untagged";
+			if (!inPeriod(e)) continue;
+			const cat = e.tags.includes("taxes") ? "Taxes" : (e.tags[0] ?? "Untagged");
 			map.set(cat, (map.get(cat) ?? 0) + toBase(e.amount, e.currency, e.date));
 		}
 		return [...map.entries()]
 			.map(([name, value]) => ({ name, value }))
 			.sort((a, b) => b.value - a.value);
-	}, [expenses, toBase, range]);
+	}, [expenses, toBase, inPeriod]);
 
 	// Subscription monthly cost grouped by category.
 	const subsByCategory = useMemo(() => {
@@ -161,24 +156,25 @@ export function ReportsClient() {
 		const todayIso = new Date().toISOString();
 		for (const s of subs) {
 			const cat = s.tags[0]?.trim() || "Uncategorized";
-			map.set(
-				cat,
-				(map.get(cat) ?? 0) + toBase(perMonth(s), s.currency, todayIso),
-			);
+			map.set(cat, (map.get(cat) ?? 0) + toBase(perMonth(s), s.currency, todayIso));
 		}
 		return [...map.entries()]
 			.map(([name, value]) => ({ name, value }))
 			.sort((a, b) => b.value - a.value);
 	}, [subs, toBase]);
 
+	const resources = [income, spending, subscriptions, taxes];
+	if (resources.some((r) => r.error)) return <p role="alert">Could not load reports.</p>;
+	if (resources.some((r) => r.isLoading)) return <p>Loading reports…</p>;
 	return (
 		<div className="space-y-4 sm:space-y-6">
 			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-					Reports
-				</h1>
+				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Reports</h1>
 				<p className="text-sm text-muted-foreground sm:text-base">
-					Spending and income analytics · {rangeLabel}. Amounts in {currency}.
+					{rangeLabel} · {currency}.{" "}
+					{hasSnapshots
+						? "Rates before the first snapshot are estimates."
+						: "Historical amounts estimated at current rates."}
 				</p>
 			</div>
 
@@ -202,9 +198,9 @@ export function ReportsClient() {
 					Custom
 				</Button>
 				{rangeKey === "custom" && (
-				<div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
-					<Input
-						type="date"
+					<div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+						<Input
+							type="date"
 							value={customFrom}
 							onChange={(e) => setCustomFrom(e.target.value)}
 							className="w-full sm:w-auto"
@@ -233,9 +229,52 @@ export function ReportsClient() {
 				/>
 			</div>
 
-			<IncomeExpenseChart />
+			{!Number.isFinite(summary.net) && (
+				<div className="text-sm">
+					<p>Income · {originalTotals(incomeItems.filter(inPeriod))}</p>
+					<p>Expenses · {originalTotals(expenses.filter(inPeriod))}</p>
+				</div>
+			)}
+			<details className="rounded-lg border p-4">
+				<summary className="cursor-pointer font-medium">Transactions in this period</summary>
+				{[
+					...incomeItems.map((r) => ({ ...r, label: r.description ?? "Income", type: "Income" })),
+					...expenses.map((e) => ({ ...e, label: e.name, type: "Expense" })),
+				]
+					.filter(
+						(r) =>
+							r.amount != null &&
+							isInRange(r.date, range) &&
+							r.date.slice(0, 10) <= new Date().toISOString().slice(0, 10),
+					)
+					.sort((a, b) => b.date.localeCompare(a.date))
+					.map((r) => (
+						<div key={r.id} className="flex flex-wrap justify-between gap-2 border-t py-2">
+							<span>
+								<a
+									className="underline"
+									href={(r.type === "Income" ? "/income" : "/expenses") + "?id=" + r.id}
+								>
+									{r.date.slice(0, 10)} · {r.type} · {r.label}
+								</a>
+							</span>
+							<span>
+								{formatMoney(r.amount ?? 0, r.currency ?? currency)} ·{" "}
+								{formatMoney(toBase(r.amount ?? 0, r.currency ?? currency, r.date), currency)}
+							</span>
+						</div>
+					))}
+			</details>
+			<p className="text-sm text-muted-foreground">
+				{records.filter((r) => r.status !== "paid" && isInRange(r.date, range)).length} tax
+				estimates or records awaiting review ·{" "}
+				<a className="underline" href="/taxes">
+					Review taxes
+				</a>
+			</p>
+			<IncomeExpenseChart range={range} />
 
-			<TotalNetChart />
+			<TotalNetChart range={range} />
 
 			<div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
 				<CategoryPie
@@ -302,10 +341,10 @@ function CategoryPie({
 				<CardDescription>{description}</CardDescription>
 			</CardHeader>
 			<CardContent>
-				{data.length === 0 ? (
-					<p className="py-12 text-center text-sm text-muted-foreground">
-						No data yet.
-					</p>
+				{data.some((row) => !Number.isFinite(row.value)) ? (
+					<p>Missing exchange rates</p>
+				) : data.length === 0 ? (
+					<p className="py-12 text-center text-sm text-muted-foreground">No data yet.</p>
 				) : (
 					<div className="h-72 w-full">
 						<ResponsiveContainer width="100%" height="100%">
@@ -321,10 +360,7 @@ function CategoryPie({
 									labelLine={false}
 								>
 									{data.map((entry, i) => (
-										<Cell
-											key={entry.name}
-											fill={CHART_COLORS[i % CHART_COLORS.length]}
-										/>
+										<Cell key={entry.name} fill={CHART_COLORS[i % CHART_COLORS.length]} />
 									))}
 								</Pie>
 								<Tooltip

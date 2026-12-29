@@ -3,7 +3,11 @@ import type { Prisma } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/api/errors";
 import { route } from "@/lib/api/handler";
 import { requireUserId } from "@/lib/api/session";
-import { prisma } from "@/lib/db";
+import { createHash } from "node:crypto";
+import { financeTransaction } from "@/lib/api/finance";
+import { syncTags } from "@/lib/api/tags";
+import { restoreBackup } from "@/lib/export/backup";
+
 import { bookmarkSchema } from "@/lib/validations/bookmark";
 import { expenseSchema } from "@/lib/validations/expense";
 import { noteSchema } from "@/lib/validations/note";
@@ -11,15 +15,13 @@ import { subscriptionSchema } from "@/lib/validations/subscription";
 import { taskSchema } from "@/lib/validations/task";
 import { incomeSchema } from "@/lib/validations/income";
 import { taxConfigSchema, taxRecordSchema } from "@/lib/validations/tax";
-import { BACKUP_SCOPE, EXPORT_VERSION } from "../export/route";
+import { BACKUP_SCOPE, EXPORT_VERSION } from "@/lib/export/partial";
 
 type Json = Record<string, unknown>;
 type Tx = Prisma.TransactionClient;
 
 const arr = (v: unknown): Json[] =>
-	Array.isArray(v)
-		? (v.filter((x) => x && typeof x === "object") as Json[])
-		: [];
+	Array.isArray(v) ? (v.filter((x) => x && typeof x === "object") as Json[]) : [];
 
 const toDate = (v: unknown): Date => {
 	const d = v ? new Date(v as string) : new Date();
@@ -46,6 +48,10 @@ async function handler(req: Request): Promise<Response> {
 
 	if (!body || typeof body !== "object" || !body.data) {
 		throw new ApiError(400, "Invalid import file: missing data");
+	}
+	if (body.version === 2) {
+		if (!replace) throw new ApiError(400, "Choose Restore personal backup for version 2.");
+		return NextResponse.json(await restoreBackup(userId, body.data));
 	}
 	if (body.version !== EXPORT_VERSION) {
 		throw new ApiError(
@@ -77,10 +83,17 @@ async function handler(req: Request): Promise<Response> {
 			income: "date",
 			taxRecords: "date",
 		})) {
-			if ((data[resource] as Json[]).some((row) =>
-				typeof row[field] !== "string" || Number.isNaN(new Date(row[field] as string).getTime()),
-			)) {
-				throw new ApiError(400, `Invalid replace file: ${resource} contains a missing or invalid ${field}`);
+			if (
+				(data[resource] as Json[]).some(
+					(row) =>
+						typeof row[field] !== "string" ||
+						Number.isNaN(new Date(row[field] as string).getTime()),
+				)
+			) {
+				throw new ApiError(
+					400,
+					`Invalid replace file: ${resource} contains a missing or invalid ${field}`,
+				);
 			}
 		}
 	}
@@ -115,11 +128,17 @@ async function handler(req: Request): Promise<Response> {
 	const subscriptions = build("subscriptions", subscriptionSchema, (i) => {
 		// Financial accounts are not part of the backup, so account links are
 		// dropped rather than pointing at an unrelated local account.
-		const { startDate, accountId: _accountId, ...rest } = i as {
+		const {
+			startDate,
+			accountId: _accountId,
+			postingChoice: _,
+			...rest
+		} = i as {
+			postingChoice?: string;
 			startDate?: string;
 			accountId?: string | null;
 		};
-		return { ...rest, startDate: toDate(startDate), userId };
+		return { ...rest, autoExpense: false, startDate: toDate(startDate), userId };
 	});
 	const expenses = build("expenses", expenseSchema, (i) => {
 		const {
@@ -128,6 +147,7 @@ async function handler(req: Request): Promise<Response> {
 			currency,
 			accountId: _accountId,
 			accountAmount: _accountAmount,
+			skipAccount: _,
 			...rest
 		} = i as {
 			date?: string;
@@ -135,6 +155,7 @@ async function handler(req: Request): Promise<Response> {
 			currency?: string;
 			accountId?: string | null;
 			accountAmount?: number | null;
+			skipAccount?: boolean;
 		};
 		return {
 			...rest,
@@ -175,6 +196,7 @@ async function handler(req: Request): Promise<Response> {
 			return {
 				...rest,
 				date: new Date(Date.UTC(year, month - 1, 1)),
+				status: "review",
 				userId,
 			};
 		},
@@ -196,12 +218,14 @@ async function handler(req: Request): Promise<Response> {
 				date,
 				accountId: _accountId,
 				accountAmount: _accountAmount,
+				skipAccount: _,
 				...rest
 			} = i as {
 				date?: string;
 				taxConfigId?: string | null;
 				accountId?: string | null;
 				accountAmount?: number | null;
+				skipAccount?: boolean;
 			};
 			return {
 				...rest,
@@ -216,13 +240,38 @@ async function handler(req: Request): Promise<Response> {
 	}
 	if (replace) {
 		const sourceConfigIds = new Set(taxConfigs.map(({ oldId }) => oldId));
-		if ([...taxRecords, ...income].some(({ taxConfigId }) => taxConfigId && !sourceConfigIds.has(taxConfigId))) {
-			throw new ApiError(400, "Invalid replace file: tax record or income references a missing tax config");
+		if (
+			[...taxRecords, ...income].some(
+				({ taxConfigId }) => taxConfigId && !sourceConfigIds.has(taxConfigId),
+			)
+		) {
+			throw new ApiError(
+				400,
+				"Invalid replace file: tax record or income references a missing tax config",
+			);
 		}
 	}
 
-	await prisma.$transaction(async (tx: Tx) => {
+	const digest = createHash("sha256").update(JSON.stringify(data)).digest("hex");
+	await financeTransaction(userId, async (tx: Tx) => {
+		const prior = await tx.importedBundle.findUnique({
+			where: { userId_digest: { userId, digest } },
+		});
+		if (prior) throw new ApiError(409, "This file was already imported.");
+		await tx.importedBundle.create({ data: { userId, digest } });
 		if (replace) {
+			const linked = await Promise.all([
+				tx.expense.findFirst({ where: { userId, accountId: { not: null } } }),
+				tx.income.findFirst({ where: { userId, accountId: { not: null } } }),
+				tx.subscription.findFirst({ where: { userId, accountId: { not: null } } }),
+				tx.taxRecord.findFirst({ where: { userId, paymentId: { not: null } } }),
+				tx.postedOccurrence.findFirst({ where: { userId } }),
+			]);
+			if (linked.some(Boolean))
+				throw new ApiError(
+					409,
+					"This replacement would remove linked financial history. Use a personal backup for a full restore.",
+				);
 			// Delete in FK-safe order (records reference configs).
 			await tx.taxRecord.deleteMany({ where: { userId } });
 			await tx.income.deleteMany({ where: { userId } });
@@ -272,22 +321,38 @@ async function handler(req: Request): Promise<Response> {
 		}
 		imported.taxConfigs = configCount;
 
-		const remapConfig = <T extends Json & { taxConfigId?: string | null }>(
-			r: T,
-		) => {
+		const remapConfig = <T extends Json & { taxConfigId?: string | null }>(r: T) => {
 			const { taxConfigId, ...rest } = r;
 			const mapped =
-				taxConfigId && configIdMap.has(taxConfigId)
-					? configIdMap.get(taxConfigId)
-					: null;
+				taxConfigId && configIdMap.has(taxConfigId) ? configIdMap.get(taxConfigId) : null;
 			return { ...rest, taxConfigId: mapped };
 		};
 
 		await createMany(tx.taxRecord, taxRecords.map(remapConfig), "taxRecords");
 		await createMany(tx.income, income.map(remapConfig), "income");
+		const options = { where: { userId }, select: { tags: true } };
+		const tags = await Promise.all([
+			tx.note.findMany(options),
+			tx.expense.findMany(options),
+			tx.subscription.findMany(options),
+			tx.budget.findMany(options),
+			tx.recurringTransaction.findMany(options),
+			tx.calendarEvent.findMany(options),
+		]);
+		if (replace) await tx.tag.deleteMany({ where: { userId } });
+		await syncTags(
+			userId,
+			tags.flatMap((rows) => rows.flatMap((row) => row.tags)),
+			tx,
+		);
 	});
 
-	return NextResponse.json({ imported, skipped, mode: replace ? "replace" : "merge", scope: BACKUP_SCOPE });
+	return NextResponse.json({
+		imported,
+		skipped,
+		mode: replace ? "replace" : "merge",
+		scope: BACKUP_SCOPE,
+	});
 }
 
 export const POST = route(handler);

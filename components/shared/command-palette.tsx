@@ -6,31 +6,14 @@ import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { fetcher } from "@/lib/api-client";
 import { NAV_ITEMS } from "@/lib/nav/items";
-import { matchAndRank } from "@/lib/search/match";
 
-type Bookmark = { id: string; title: string; url: string };
-type Note = { id: string; title: string; tags: string[] };
-type Task = { id: string; title: string; status: string };
-type Expense = { id: string; name: string; tags: string[] };
-type Subscription = { id: string; name: string; tags: string[] };
-type Budget = { id: string; name: string; tags: string[] };
-type Goal = { id: string; name: string };
-type Account = { id: string; name: string; type: string };
-type TaxRecord = {
-	id: string;
-	description: string | null;
-	taxConfigName: string | null;
-};
-type Income = {
-	id: string;
-	description: string | null;
-	taxConfigName: string | null;
-};
-type Recurring = {
-	id: string;
-	name: string;
-	type: string;
-	tags: string[];
+type SearchHit = {
+	key: string;
+	group: string;
+	label: string;
+	sub?: string;
+	href: string;
+	external?: boolean;
 };
 
 interface Result {
@@ -40,8 +23,6 @@ interface Result {
 	sub?: string;
 	onSelect: () => void;
 }
-
-const PER_GROUP = 5;
 
 export function CommandPalette({
 	open,
@@ -55,41 +36,13 @@ export function CommandPalette({
 	const [active, setActive] = useState(0);
 	const openerRef = useRef<HTMLElement | null>(null);
 
-	// Fetch the searchable collections only while the palette is open; SWR keys
-	// of `null` are skipped, so the dashboard never eagerly loads these.
-	const { data: bookmarks } = useSWR<Bookmark[]>(
-		open ? "/api/bookmarks" : null,
-		fetcher,
-	);
-	const { data: notes } = useSWR<Note[]>(open ? "/api/notes" : null, fetcher);
-	const { data: tasks } = useSWR<Task[]>(open ? "/api/tasks" : null, fetcher);
-	const { data: expenses } = useSWR<Expense[]>(
-		open ? "/api/expenses" : null,
-		fetcher,
-	);
-	const { data: subscriptions } = useSWR<Subscription[]>(
-		open ? "/api/subscriptions" : null,
-		fetcher,
-	);
-	const { data: budgets } = useSWR<Budget[]>(
-		open ? "/api/budgets" : null,
-		fetcher,
-	);
-	const { data: goals } = useSWR<Goal[]>(open ? "/api/goals" : null, fetcher);
-	const { data: accounts } = useSWR<Account[]>(
-		open ? "/api/accounts" : null,
-		fetcher,
-	);
-	const { data: taxRecords } = useSWR<TaxRecord[]>(
-		open ? "/api/tax-records" : null,
-		fetcher,
-	);
-	const { data: income } = useSWR<Income[]>(
-		open ? "/api/income" : null,
-		fetcher,
-	);
-	const { data: recurring } = useSWR<Recurring[]>(
-		open ? "/api/recurring" : null,
+	const [term, setTerm] = useState("");
+	useEffect(() => {
+		const timer = setTimeout(() => setTerm(query.trim()), 180);
+		return () => clearTimeout(timer);
+	}, [query]);
+	const { data: hits, error } = useSWR<SearchHit[]>(
+		open && term && term === query.trim() ? "/api/search?q=" + encodeURIComponent(term) : null,
 		fetcher,
 	);
 
@@ -116,80 +69,25 @@ export function CommandPalette({
 			});
 		}
 
-		// Content groups only appear once the user types, to keep the empty
-		// palette a clean navigation menu. `goTo` routes to a page then closes.
-		if (q) {
-			const goTo = (href: string) => () => {
-				router.push(href);
-				close();
-			};
-
-			for (const b of matchAndRank(query, bookmarks ?? [], (x) => `${x.title} ${x.url}`, PER_GROUP)) {
+		if (q && term === query.trim()) {
+			for (const hit of hits ?? [])
 				out.push({
-					key: `bm:${b.id}`,
-					group: "Bookmarks",
-					label: b.title,
-					sub: b.url,
+					...hit,
 					onSelect: () => {
-						window.open(b.url, "_blank", "noopener,noreferrer");
+						if (hit.external) window.open(hit.href, "_blank", "noopener,noreferrer");
+						else router.push(hit.href);
 						close();
 					},
 				});
-			}
-			for (const n of matchAndRank(query, notes ?? [], (x) => `${x.title} ${x.tags.join(" ")}`, PER_GROUP)) {
-				out.push({ key: `note:${n.id}`, group: "Notes", label: n.title, sub: n.tags.join(", ") || undefined, onSelect: goTo("/notes") });
-			}
-			for (const t of matchAndRank(query, tasks ?? [], (x) => x.title, PER_GROUP)) {
-				out.push({ key: `task:${t.id}`, group: "Tasks", label: t.title, sub: t.status.replace("_", " "), onSelect: goTo("/tasks") });
-			}
-			for (const e of matchAndRank(query, expenses ?? [], (x) => `${x.name} ${x.tags.join(" ")}`, PER_GROUP)) {
-				out.push({ key: `exp:${e.id}`, group: "Expenses", label: e.name, sub: e.tags.join(", ") || undefined, onSelect: goTo("/expenses") });
-			}
-			for (const s of matchAndRank(query, subscriptions ?? [], (x) => `${x.name} ${x.tags.join(" ")}`, PER_GROUP)) {
-				out.push({ key: `sub:${s.id}`, group: "Subscriptions", label: s.name, sub: s.tags.join(", ") || undefined, onSelect: goTo("/subscriptions") });
-			}
-			for (const b of matchAndRank(query, budgets ?? [], (x) => `${x.name} ${x.tags.join(" ")}`, PER_GROUP)) {
-				out.push({ key: `bud:${b.id}`, group: "Limits", label: b.name, sub: b.tags.join(", ") || undefined, onSelect: goTo("/budgets") });
-			}
-			for (const g of matchAndRank(query, goals ?? [], (x) => x.name, PER_GROUP)) {
-				out.push({ key: `goal:${g.id}`, group: "Goals", label: g.name, onSelect: goTo("/net-worth") });
-			}
-			for (const a of matchAndRank(query, accounts ?? [], (x) => `${x.name} ${x.type}`, PER_GROUP)) {
-				out.push({ key: `acct:${a.id}`, group: "Accounts", label: a.name, sub: a.type, onSelect: goTo("/net-worth") });
-			}
-			for (const r of matchAndRank(query, taxRecords ?? [], (x) => `${x.description ?? ""} ${x.taxConfigName ?? ""}`, PER_GROUP)) {
-				out.push({ key: `tax:${r.id}`, group: "Tax records", label: r.description || r.taxConfigName || "Tax record", sub: r.taxConfigName ?? undefined, onSelect: goTo("/taxes") });
-			}
-			for (const r of matchAndRank(query, income ?? [], (x) => `${x.description ?? ""} ${x.taxConfigName ?? ""}`, PER_GROUP)) {
-				out.push({ key: `income:${r.id}`, group: "Income", label: r.description || "Income", sub: r.taxConfigName ?? undefined, onSelect: goTo("/income") });
-			}
-			for (const r of matchAndRank(query, recurring ?? [], (x) => `${x.name} ${x.tags.join(" ")}`, PER_GROUP)) {
-				out.push({ key: `rec:${r.id}`, group: "Recurring", label: r.name, sub: `${r.type}${r.tags.length ? ` · ${r.tags.join(", ")}` : ""}`, onSelect: goTo("/recurring") });
-			}
 		}
-
 		return out;
-	}, [
-		query,
-		router,
-		close,
-		bookmarks,
-		notes,
-		tasks,
-		expenses,
-		subscriptions,
-		budgets,
-		goals,
-		accounts,
-		taxRecords,
-		income,
-		recurring,
-	]);
+	}, [query, router, close, term, hits]);
 
 	// Reset search state each time the palette is opened.
 	useEffect(() => {
 		if (open) {
 			setQuery("");
+			setTerm("");
 			setActive(0);
 		}
 	}, [open]);
@@ -239,53 +137,52 @@ export function CommandPalette({
 						if (openerRef.current?.isConnected) openerRef.current.focus();
 					}}
 				>
-				<DialogPrimitive.Title className="sr-only">Command palette</DialogPrimitive.Title>
-				<input
-					value={query}
-					onChange={(e) => setQuery(e.target.value)}
-					onKeyDown={onKeyDown}
-					placeholder="Search or jump to…"
-					className="w-full border-b border-border bg-transparent px-4 py-3 text-sm outline-none placeholder:text-muted-foreground"
-					aria-label="Search"
-				/>
-				<ul className="max-h-[60vh] overflow-y-auto p-2">
-					{results.length === 0 ? (
-						<li className="px-3 py-6 text-center text-sm text-muted-foreground">
-							No results.
-						</li>
-					) : (
-						groups.map((g) => (
-							<li key={g.name}>
-								<p className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">
-									{g.name}
-								</p>
-								<ul>
-									{g.items.map(({ r, index }) => (
-										<li key={r.key}>
-											<button
-												type="button"
-												onClick={() => r.onSelect()}
-												onMouseEnter={() => setActive(index)}
-												className={`flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left text-sm ${
-													index === active
-														? "bg-accent text-accent-foreground"
-														: "hover:bg-accent/50"
-												}`}
-											>
-												<span className="font-medium">{r.label}</span>
-												{r.sub && (
-													<span className="truncate text-xs text-muted-foreground">
-														{r.sub}
-													</span>
-												)}
-											</button>
-										</li>
-									))}
-								</ul>
+					<DialogPrimitive.Title className="sr-only">Command palette</DialogPrimitive.Title>
+					<input
+						value={query}
+						onChange={(e) => setQuery(e.target.value)}
+						onKeyDown={onKeyDown}
+						placeholder="Search or jump to…"
+						className="w-full border-b border-border bg-transparent px-4 py-3 text-sm outline-none placeholder:text-muted-foreground"
+						aria-label="Search"
+					/>
+					<ul className="max-h-[60vh] overflow-y-auto p-2">
+						{results.length === 0 ? (
+							<li className="px-3 py-6 text-center text-sm text-muted-foreground">
+								{error ? "Search unavailable" : query.trim() && !hits ? "Searching…" : "No results"}
+								.
 							</li>
-						))
-					)}
-				</ul>
+						) : (
+							groups.map((g) => (
+								<li key={g.name}>
+									<p className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">
+										{g.name}
+									</p>
+									<ul>
+										{g.items.map(({ r, index }) => (
+											<li key={r.key}>
+												<button
+													type="button"
+													onClick={() => r.onSelect()}
+													onMouseEnter={() => setActive(index)}
+													className={`flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left text-sm ${
+														index === active
+															? "bg-accent text-accent-foreground"
+															: "hover:bg-accent/50"
+													}`}
+												>
+													<span className="font-medium">{r.label}</span>
+													{r.sub && (
+														<span className="truncate text-xs text-muted-foreground">{r.sub}</span>
+													)}
+												</button>
+											</li>
+										))}
+									</ul>
+								</li>
+							))
+						)}
+					</ul>
 				</DialogPrimitive.Content>
 			</DialogPrimitive.Portal>
 		</DialogPrimitive.Root>

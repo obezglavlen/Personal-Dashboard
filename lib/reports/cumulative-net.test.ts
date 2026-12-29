@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	type CumulativeEntry,
-	type CumulativeNetInput,
-	cumulativeNet,
-} from "./cumulative-net";
+import { type CumulativeEntry, type CumulativeNetInput, cumulativeNet } from "./cumulative-net";
 
 // Identity conversion: amounts stay in their own currency (base == currency).
 const identity = (amount: number) => amount;
@@ -107,8 +103,7 @@ describe("cumulativeNet", () => {
 	});
 
 	it("converts each row at its own currency before accumulating", () => {
-		const convert = (amount: number, from: string) =>
-			from === "EUR" ? amount * 0.9 : amount;
+		const convert = (amount: number, from: string) => (from === "EUR" ? amount * 0.9 : amount);
 		const points = cumulativeNet(
 			base({
 				convert,
@@ -118,4 +113,16 @@ describe("cumulativeNet", () => {
 		expect(pt(points, "May").income).toBeCloseTo(900);
 		expect(pt(points, "Jun").income).toBeCloseTo(1900);
 	});
+});
+
+it("bins the selected date consistently across time zones and excludes future entries", () => {
+	const rows = cumulativeNet({
+		unit: "month",
+		count: 2,
+		now: new Date("2026-06-15T00:00:00Z"),
+		income: [inc("2026-06-01T00:00:00Z", 30), inc("2026-06-22", 50)],
+		expense: [],
+		convert: (amount) => amount,
+	});
+	expect(rows.map((row) => row.income)).toEqual([0, 30]);
 });

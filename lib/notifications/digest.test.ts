@@ -53,9 +53,7 @@ describe("buildDigest", () => {
 	it("flags a budget over cap and honors the budgets pref", () => {
 		const data = base({
 			budgets: [{ name: "Food", amount: 100, currency: "USD", tags: ["food"] }],
-			expenses: [
-				{ amount: 120, currency: "USD", date: "2026-06-10", tags: ["food"] },
-			],
+			expenses: [{ amount: 120, currency: "USD", date: "2026-06-10", tags: ["food"] }],
 		});
 		expect(buildDigest(data, now)).toContain("Food");
 		// With budgets off and nothing else to report, the whole digest is empty.
@@ -92,12 +90,8 @@ describe("buildDigest", () => {
 	it("ignores a budget below the configured threshold (default 80%)", () => {
 		const msg = buildDigest(
 			base({
-				budgets: [
-					{ name: "Food", amount: 100, currency: "USD", tags: ["food"] },
-				],
-				expenses: [
-					{ amount: 50, currency: "USD", date: "2026-06-10", tags: ["food"] },
-				],
+				budgets: [{ name: "Food", amount: 100, currency: "USD", tags: ["food"] }],
+				expenses: [{ amount: 50, currency: "USD", date: "2026-06-10", tags: ["food"] }],
 			}),
 			now,
 		);
@@ -107,16 +101,11 @@ describe("buildDigest", () => {
 	it("surfaces a budget once it crosses a lower custom threshold", () => {
 		const data = base({
 			budgets: [{ name: "Food", amount: 100, currency: "USD", tags: ["food"] }],
-			expenses: [
-				{ amount: 60, currency: "USD", date: "2026-06-10", tags: ["food"] },
-			],
+			expenses: [{ amount: 60, currency: "USD", date: "2026-06-10", tags: ["food"] }],
 		});
 		// 60% spent: below the default 0.8, but surfaced at a 0.5 threshold.
 		expect(buildDigest(data, now)).toBeNull();
-		const lowered = buildDigest(
-			{ ...data, prefs: { ...data.prefs, budgetThreshold: 0.5 } },
-			now,
-		);
+		const lowered = buildDigest({ ...data, prefs: { ...data.prefs, budgetThreshold: 0.5 } }, now);
 		expect(lowered).toContain("Food");
 		expect(lowered).toContain("60%");
 	});
@@ -142,19 +131,14 @@ describe("buildDigest", () => {
 
 	it("lists calendar event reminders and honors the events pref", () => {
 		const data = base({
-			events: [
-				{ title: "Dentist", start: "2026-06-16T09:00:00Z", allDay: false },
-			],
+			events: [{ title: "Dentist", start: "2026-06-16T09:00:00Z", allDay: false }],
 		});
 		const msg = buildDigest(data, now);
 		expect(msg).toContain("Events");
 		expect(msg).toContain("Dentist");
 		expect(msg).toContain("tomorrow");
 		// With events off and nothing else to report, the digest is empty.
-		const off = buildDigest(
-			{ ...data, prefs: { ...data.prefs, events: false } },
-			now,
-		);
+		const off = buildDigest({ ...data, prefs: { ...data.prefs, events: false } }, now);
 		expect(off).toBeNull();
 	});
 
@@ -211,4 +195,19 @@ describe("buildDigest", () => {
 		);
 		expect(msg).toContain("A &lt; B &amp; C");
 	});
+});
+
+it("reports missing quotes instead of a false limit alert or converted net", () => {
+	const entry = { date: "2026-06-10", amount: 90, currency: "EUR", tags: [] };
+	const message = buildDigest(
+		base({
+			expenses: [entry],
+			netExpenses: [entry],
+			budgets: [{ name: "Food", amount: 100, currency: "USD", tags: [] }],
+		}),
+		now,
+	);
+	expect(message).toContain("Missing rates for EUR");
+	expect(message).toContain("EUR 90.00");
+	expect(message).not.toContain("$90.00");
 });

@@ -18,11 +18,17 @@ type Mode = { kind: "create" } | { kind: "edit"; record: Budget };
 
 export function BudgetClient() {
 	const {
+		error: budgetError,
+		isLoading: loadingBudgets,
 		items: budgets,
 		mutate,
 		remove: removeBudget,
 	} = useResource<Budget>("/api/budgets");
-	const { items: expenses } = useResource<Expense>("/api/expenses");
+	const {
+		error: expenseError,
+		isLoading: loadingExpenses,
+		items: expenses,
+	} = useResource<Expense>("/api/expenses");
 	const { currency } = useCurrency();
 	const { rates } = useRates(currency);
 
@@ -36,7 +42,12 @@ export function BudgetClient() {
 		() =>
 			budgets.map((b) => ({
 				budget: b,
-				progress: budgetProgress(b, expenses, currency, rates),
+				progress: budgetProgress(
+					b,
+					expenses.filter((e) => e.date.slice(0, 10) <= new Date().toISOString().slice(0, 10)),
+					currency,
+					rates,
+				),
 			})),
 		[budgets, expenses, currency, rates],
 	);
@@ -45,9 +56,7 @@ export function BudgetClient() {
 	const warned = useRef(false);
 	useEffect(() => {
 		if (warned.current || rows.length === 0) return;
-		const over = rows.filter(
-			(r) => r.progress.status === "available" && r.progress.over,
-		);
+		const over = rows.filter((r) => r.progress.status === "available" && r.progress.over);
 		if (over.length > 0) {
 			warned.current = true;
 			toast.warning(
@@ -62,9 +71,7 @@ export function BudgetClient() {
 		try {
 			await removeBudget(id);
 		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Failed to delete limit",
-			);
+			toast.error(err instanceof Error ? err.message : "Failed to delete limit");
 		}
 	}
 
@@ -78,15 +85,15 @@ export function BudgetClient() {
 		setOpen(true);
 	}
 
+	if (budgetError || expenseError) return <p role="alert">Could not load limits.</p>;
+	if (loadingBudgets || loadingExpenses) return <p>Loading limits…</p>;
 	return (
 		<div className="space-y-4 sm:space-y-6">
 			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-					Limits
-				</h1>
+				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Limits</h1>
 				<p className="text-sm text-muted-foreground sm:text-base">
-					Set a monthly cap and track this month&apos;s spending against it.
-					Amounts shown in {currency}.
+					Set a monthly cap and track this month&apos;s spending against it. Amounts shown in{" "}
+					{currency}.
 				</p>
 			</div>
 			<div className="flex justify-end">
@@ -110,9 +117,7 @@ export function BudgetClient() {
 									<div className="min-w-0">
 										<p className="truncate text-sm font-semibold">{b.name}</p>
 										<p className="text-xs text-muted-foreground">
-											{b.tags.length === 0
-												? "All expenses"
-												: b.tags.join(", ")}
+											{b.tags.length === 0 ? "All expenses" : b.tags.join(", ")}
 										</p>
 									</div>
 									<div className="flex shrink-0 gap-1">

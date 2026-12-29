@@ -4,11 +4,7 @@ import { parseBody } from "@/lib/api/json";
 import { requireUserId } from "@/lib/api/session";
 import { syncTags } from "@/lib/api/tags";
 import { deleteEvent, editEvent } from "@/lib/calendar/service";
-import {
-	calendarEditSchema,
-	EDIT_SCOPES,
-	type EditScope,
-} from "@/lib/validations/calendar";
+import { calendarEditSchema, EDIT_SCOPES, type EditScope } from "@/lib/validations/calendar";
 
 interface Ctx {
 	params: Promise<{ id: string }>;
@@ -30,9 +26,9 @@ async function remove(req: Request, ctx: Ctx): Promise<NextResponse> {
 	const { id } = await ctx.params;
 	const url = new URL(req.url);
 	const raw = url.searchParams.get("scope");
-	const scope: EditScope = EDIT_SCOPES.includes(raw as EditScope)
-		? (raw as EditScope)
-		: "all";
+	if (raw && !EDIT_SCOPES.includes(raw as EditScope))
+		return NextResponse.json({ error: "Invalid scope" }, { status: 400 });
+	const scope: EditScope = (raw ?? "all") as EditScope;
 	const occurrenceStart = url.searchParams.get("occurrenceStart") ?? undefined;
 	await deleteEvent(userId, id, scope, occurrenceStart);
 	return NextResponse.json({ success: true });

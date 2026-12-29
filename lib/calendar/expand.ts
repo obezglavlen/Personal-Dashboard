@@ -104,41 +104,33 @@ export function expandEvents(
 	const masterById = new Map(masters.map((m) => [m.id, m]));
 	// A master occurrence is suppressed when an override (replacement OR
 	// tombstone) exists for that exact date.
-	const overridden = new Set(
-		overrides.map((o) => `${o.seriesId}:${o.overrideDate}`),
-	);
+	const overridden = new Set(overrides.map((o) => `${o.seriesId}:${o.overrideDate}`));
 
 	const out: Occurrence[] = [];
 
 	for (const m of masters) {
 		const isSeries = m.recurrence !== "none";
+		const duration = m.endAt
+			? Math.max(0, new Date(m.endAt).getTime() - new Date(m.startAt).getTime())
+			: 0;
 		const dates = expandRecurrence(
 			new Date(m.startAt),
 			m.recurrence,
 			m.recurrenceEnd ? new Date(m.recurrenceEnd) : null,
-			from,
+			new Date(from.getTime() - duration),
 			to,
 		);
 		for (const occ of dates) {
 			const iso = occ.toISOString();
 			if (isSeries && overridden.has(`${m.id}:${iso}`)) continue;
-			out.push(
-				toOccurrence(
-					m,
-					iso,
-					iso,
-					isSeries ? m.id : null,
-					m.recurrence,
-					m.recurrenceEnd,
-				),
-			);
+			out.push(toOccurrence(m, iso, iso, isSeries ? m.id : null, m.recurrence, m.recurrenceEnd));
 		}
 	}
 
 	for (const o of overrides) {
 		if (o.canceled) continue;
 		const start = new Date(o.startAt);
-		if (start < from || start > to) continue;
+		if (start > to || new Date(o.endAt ?? o.startAt) < from) continue;
 		// The series' rule comes from the master, not the override row itself.
 		const master = o.seriesId ? masterById.get(o.seriesId) : undefined;
 		out.push(
@@ -159,6 +151,7 @@ export function expandEvents(
 
 /** A calendar reminder surfaced in the daily digest. */
 export interface ReminderItem {
+	eventId: string;
 	title: string;
 	start: string;
 	allDay: boolean;
@@ -185,5 +178,5 @@ export function upcomingReminders(
 			const remindAt = startMs - (o.reminderMinutes as number) * 60_000;
 			return remindAt <= nowMs && startMs >= nowMs;
 		})
-		.map((o) => ({ title: o.title, start: o.start, allDay: o.allDay }));
+		.map((o) => ({ eventId: o.eventId, title: o.title, start: o.start, allDay: o.allDay }));
 }

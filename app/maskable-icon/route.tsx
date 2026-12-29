@@ -1,7 +1,5 @@
 import { ImageResponse } from "next/og";
 
-export const contentType = "image/png";
-
 /**
  * Maskable app icon (512×512). Android may crop icons to a circle/squircle, so
  * the "HD" mark is kept well inside the inner ~80% safe zone (smaller font than

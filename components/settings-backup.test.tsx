@@ -22,7 +22,7 @@ describe("Settings JSON export/import copy", () => {
 		expect(screen.getByRole("button", { name: /replace covered data/i })).toBeTruthy();
 	});
 
-	it("limits destructive confirmation to covered datasets and warns of omissions", () => {
+	it("limits destructive confirmation to covered datasets and warns of omissions", async () => {
 		const { container } = render(<SettingsClient />);
 		fireEvent.click(screen.getByRole("button", { name: /replace covered data/i }));
 		const picker = container.querySelector('input[type="file"]');
@@ -30,7 +30,7 @@ describe("Settings JSON export/import copy", () => {
 		fireEvent.change(picker!, {
 			target: { files: [new File(["{}"], "legacy.json", { type: "application/json" })] },
 		});
-		expect(screen.getByRole("dialog")).toBeTruthy();
+		expect(await screen.findByRole("dialog")).toBeTruthy();
 		expect(screen.getByText(/does not delete.*calendar events/i)).toBeTruthy();
 		expect(screen.queryByText(/replace everything/i)).toBeNull();
 	});

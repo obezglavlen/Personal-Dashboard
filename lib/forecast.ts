@@ -10,11 +10,7 @@
  * bins the resulting occurrences into future buckets and adds the tax estimate.
  */
 
-import {
-	type Period,
-	recurringDueDates,
-	renewalsDue,
-} from "./recurring-dates";
+import { type Period, recurringDueDates, renewalsDue } from "./recurring-dates";
 
 export type ForecastUnit = "day" | "month";
 
@@ -40,16 +36,16 @@ export const MONTHS = [
  */
 export function bucketKey(d: Date, byDay: boolean): string {
 	return byDay
-		? `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
-		: `${d.getFullYear()}-${d.getMonth()}`;
+		? `${d.getUTCFullYear()}-${d.getUTCMonth()}-${d.getUTCDate()}`
+		: `${d.getUTCFullYear()}-${d.getUTCMonth()}`;
 }
 
 /** X-axis label for a bucket. `multiYear` appends a 2-digit year to month labels. */
 export function bucketLabel(d: Date, byDay: boolean, multiYear: boolean): string {
-	if (byDay) return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+	if (byDay) return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
 	return multiYear
-		? `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`
-		: MONTHS[d.getMonth()];
+		? `${MONTHS[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`
+		: MONTHS[d.getUTCMonth()];
 }
 
 export interface ForecastSubscription {
@@ -97,15 +93,6 @@ export const MONTH_HORIZON = 3;
 const DAYS_PER_MONTH = 30;
 
 /**
- * A renewal date from `recurring-dates` is a UTC-midnight instant. Rebuild it as
- * a local Date carrying the same calendar Y/M/D so its `bucketKey` lines up with
- * the now-derived bucket boundaries (which are built from local components).
- */
-function occToLocal(occ: Date): Date {
-	return new Date(occ.getUTCFullYear(), occ.getUTCMonth(), occ.getUTCDate());
-}
-
-/**
  * Forecast buckets ({@link ForecastBucket}), index 0 = the current period and
  * indexes 1…horizon = the future window. Every bucket counts only charges dated
  * strictly after today, so the current period holds just its not-yet-recorded
@@ -124,8 +111,8 @@ export function projectForecast(input: ForecastInput): ForecastBucket[] {
 	const index = new Map<string, number>();
 	for (let i = 0; i <= horizon; i++) {
 		const d = byDay
-			? new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)
-			: new Date(now.getFullYear(), now.getMonth() + i, 1);
+			? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + i))
+			: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i, 1));
 		const key = bucketKey(d, byDay);
 		index.set(key, buckets.length);
 		buckets.push({
@@ -140,11 +127,11 @@ export function projectForecast(input: ForecastInput): ForecastBucket[] {
 	// utcDay comparison in renewalsDue) through the end of the last bucket.
 	const sinceISO = now.toISOString();
 	const endRef = byDay
-		? new Date(now.getFullYear(), now.getMonth(), now.getDate() + horizon)
-		: new Date(now.getFullYear(), now.getMonth() + horizon + 1, 0);
+		? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + horizon))
+		: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + horizon + 1, 0));
 
 	const add = (occ: Date, field: "income" | "expense", base: number) => {
-		const slot = index.get(bucketKey(occToLocal(occ), byDay));
+		const slot = index.get(bucketKey(occ, byDay));
 		if (slot == null) return;
 		buckets[slot][field] += base;
 	};
@@ -156,13 +143,7 @@ export function projectForecast(input: ForecastInput): ForecastBucket[] {
 	}
 
 	for (const r of recurring) {
-		for (const occ of recurringDueDates(
-			r.startDate,
-			r.period,
-			sinceISO,
-			r.endDate,
-			endRef,
-		)) {
+		for (const occ of recurringDueDates(r.startDate, r.period, sinceISO, r.endDate, endRef)) {
 			add(occ, r.type, convert(r.amount, r.currency, occ.toISOString()));
 		}
 	}

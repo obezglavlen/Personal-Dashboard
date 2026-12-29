@@ -1,9 +1,5 @@
-import {
-	type BudgetLike,
-	type ExpenseLike,
-	spentForBudget,
-} from "@/lib/budget";
-import { convertToBase, formatMoney } from "@/lib/format";
+import { type BudgetLike, type ExpenseLike, budgetProgress } from "@/lib/budget";
+import { convertToBase, formatMoney, originalTotals } from "@/lib/format";
 import { daysUntil, type Period, upcomingRenewals } from "@/lib/subscriptions";
 import { escapeHtml } from "@/lib/telegram";
 
@@ -64,11 +60,11 @@ export interface DigestData {
 	/** Current-month expenses (already scoped by the caller). */
 	expenses: ExpenseLike[];
 	tasks: DigestTask[];
-	/** Calendar reminders due today (already filtered by the caller). */
+	/** Calendar preview for the next 24 hours. */
 	events: DigestEvent[];
 	/** All-time income rows (for the Total-net running total). */
 	income: DigestNetEntry[];
-	/** All-time expense rows: standalone expenses + tax records. */
+	/** All-time expense rows including linked tax payments. */
 	netExpenses: DigestNetEntry[];
 	displayCurrency: string;
 	rates: Record<string, number>;
@@ -133,9 +129,12 @@ export function totalNetSummary(
 
 	const nowMs = now.getTime();
 	const yesterday = new Date(now);
-	yesterday.setDate(yesterday.getDate() - 1);
+	yesterday.setUTCDate(yesterday.getUTCDate() - 1);
 	const lastMonth = new Date(now);
-	lastMonth.setMonth(lastMonth.getMonth() - 1);
+	lastMonth.setUTCDate(1);
+	lastMonth.setUTCMonth(now.getUTCMonth() - 1);
+	const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0)).getUTCDate();
+	lastMonth.setUTCDate(Math.min(now.getUTCDate(), monthEnd));
 
 	const current = netThrough(nowMs);
 	const delta = (prior: number): NetDelta => ({
@@ -155,8 +154,7 @@ export function totalNetSummary(
 function fmtDelta(d: NetDelta, currency: string): string {
 	const sign = d.value >= 0 ? "+" : "−";
 	const money = `${sign}${formatMoney(Math.abs(d.value), currency)}`;
-	const pct =
-		d.pct == null ? "—" : `${sign}${(Math.abs(d.pct)).toFixed(1)}%`;
+	const pct = d.pct == null ? "—" : `${sign}${(Math.abs(d.pct)).toFixed(1)}%`;
 	return `${money} (${pct})`;
 }
 
@@ -177,21 +175,15 @@ export function buildDigest(data: DigestData, now: Date): string | null {
 	if (data.prefs.budgets) {
 		const lines: string[] = [];
 		for (const b of data.budgets) {
-			const cap = convertToBase(
-				b.amount,
-				b.currency,
-				data.displayCurrency,
-				data.rates,
-			);
-			if (cap <= 0) continue;
-			const spent = spentForBudget(
-				b,
-				data.expenses,
-				data.displayCurrency,
-				data.rates,
-				now,
-			);
-			const pct = spent / cap;
+			const progress = budgetProgress(b, data.expenses, data.displayCurrency, data.rates, now);
+			if (progress.status === "unavailable") {
+				lines.push(
+					`${escapeHtml(b.name)} · Missing rates for ${escapeHtml(progress.missingCurrencies.join(", "))}`,
+				);
+				continue;
+			}
+			const { cap, spent } = progress;
+			const pct = progress.pct / 100;
 			if (pct < data.prefs.budgetThreshold) continue;
 			const icon = pct > 1 ? "⚠️" : "🟡";
 			lines.push(
@@ -213,9 +205,7 @@ export function buildDigest(data: DigestData, now: Date): string | null {
 			.filter((x) => x.days <= 0)
 			.sort((a, b) => a.days - b.days);
 		if (due.length > 0) {
-			const lines = due.map(
-				(x) => `• ${escapeHtml(x.t.title)} (${overdueLabel(x.days)})`,
-			);
+			const lines = due.map((x) => `• ${escapeHtml(x.t.title)} (${overdueLabel(x.days)})`);
 			sections.push(`<b>✅ Tasks</b>\n${lines.join("\n")}`);
 		}
 	}
@@ -223,25 +213,27 @@ export function buildDigest(data: DigestData, now: Date): string | null {
 	if (data.prefs.events && data.events.length > 0) {
 		const lines = data.events
 			.slice(0, 8)
-			.map(
-				(e) =>
-					`• ${escapeHtml(e.title)} (${dueLabel(daysUntil(new Date(e.start), now))})`,
-			);
-		sections.push(`<b>📅 Events</b>\n${lines.join("\n")}`);
+			.map((e) => `• ${escapeHtml(e.title)} (${dueLabel(daysUntil(new Date(e.start), now))})`);
+		sections.push(`<b>📅 Events · next 24 hours</b>\n${lines.join("\n")}`);
 	}
 
-	if (
-		data.prefs.totalNet &&
-		(data.income.length > 0 || data.netExpenses.length > 0)
-	) {
+	if (data.prefs.totalNet && (data.income.length > 0 || data.netExpenses.length > 0)) {
 		const convert = (amount: number, from: string) =>
 			convertToBase(amount, from, data.displayCurrency, data.rates);
 		const net = totalNetSummary(data.income, data.netExpenses, convert, now);
-		const lines = [
-			`Now: ${formatMoney(net.current, data.displayCurrency)}`,
-			`vs yesterday: ${fmtDelta(net.fromYesterday, data.displayCurrency)}`,
-			`vs last month: ${fmtDelta(net.fromLastMonth, data.displayCurrency)}`,
-		];
+		const lines = Number.isFinite(net.current)
+			? [
+					`Now: ${formatMoney(net.current, data.displayCurrency)}`,
+					`vs yesterday: ${fmtDelta(net.fromYesterday, data.displayCurrency)}`,
+					`vs last month: ${fmtDelta(net.fromLastMonth, data.displayCurrency)}`,
+				]
+			: [
+					"Rate unavailable",
+					"Income " +
+						escapeHtml(originalTotals(data.income.filter((r) => new Date(r.date) <= now))),
+					"Expenses " +
+						escapeHtml(originalTotals(data.netExpenses.filter((r) => new Date(r.date) <= now))),
+				];
 		sections.push(`<b>📈 Total net</b>\n${lines.join("\n")}`);
 	}
 

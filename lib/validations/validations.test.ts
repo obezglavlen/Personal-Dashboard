@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { accountSchema } from "./account";
 import { expenseSchema } from "./expense";
 import { telegramChatIdSchema } from "./settings";
-import { subscriptionSchema } from "./subscription";
+import { taxConfigPatchSchema } from "./tax";
+import { recurringSchema } from "./recurring";
+import { subscriptionPatchSchema, subscriptionSchema } from "./subscription";
 import { taskSchema } from "./task";
 
 describe("expenseSchema", () => {
@@ -12,12 +14,8 @@ describe("expenseSchema", () => {
 	});
 
 	it("rejects a negative amount and an empty name", () => {
-		expect(expenseSchema.safeParse({ name: "x", amount: -1 }).success).toBe(
-			false,
-		);
-		expect(expenseSchema.safeParse({ name: "", amount: 1 }).success).toBe(
-			false,
-		);
+		expect(expenseSchema.safeParse({ name: "x", amount: -1 }).success).toBe(false);
+		expect(expenseSchema.safeParse({ name: "", amount: 1 }).success).toBe(false);
 	});
 
 	it("accepts optional description and account link", () => {
@@ -29,9 +27,7 @@ describe("expenseSchema", () => {
 		});
 		expect(r.description).toBe("Team meal");
 		expect(r.accountId).toBe("acc-1");
-		expect(
-			expenseSchema.safeParse({ name: "x", amount: 1, accountId: null }).success,
-		).toBe(true);
+		expect(expenseSchema.safeParse({ name: "x", amount: 1, accountId: null }).success).toBe(true);
 	});
 });
 
@@ -48,17 +44,15 @@ describe("accountSchema", () => {
 
 describe("subscriptionSchema", () => {
 	it("accepts the monthly and annual periods", () => {
-		expect(
-			subscriptionSchema.safeParse({ name: "N", price: 9, period: "monthly" })
-				.success,
-		).toBe(true);
+		expect(subscriptionSchema.safeParse({ name: "N", price: 9, period: "monthly" }).success).toBe(
+			true,
+		);
 	});
 
 	it("rejects an unknown period", () => {
-		expect(
-			subscriptionSchema.safeParse({ name: "N", price: 9, period: "weekly" })
-				.success,
-		).toBe(false);
+		expect(subscriptionSchema.safeParse({ name: "N", price: 9, period: "weekly" }).success).toBe(
+			false,
+		);
 	});
 });
 
@@ -80,5 +74,28 @@ describe("telegramChatIdSchema", () => {
 		expect(telegramChatIdSchema.safeParse("abc").success).toBe(false);
 		expect(telegramChatIdSchema.safeParse("").success).toBe(false);
 		expect(telegramChatIdSchema.safeParse("12.3").success).toBe(false);
+	});
+});
+
+describe("financial edits", () => {
+	it("preserves omitted fields on partial updates", () => {
+		expect(subscriptionPatchSchema.parse({ autoExpense: true })).toEqual({ autoExpense: true });
+		expect(taxConfigPatchSchema.parse({ name: "New name" })).toEqual({ name: "New name" });
+	});
+	it("rejects blanks, impossible calendar dates and reversed schedule ranges", () => {
+		expect(expenseSchema.safeParse({ name: "Food", amount: " " }).success).toBe(false);
+		expect(expenseSchema.safeParse({ name: "Food", amount: 10, date: "2026-02-30" }).success).toBe(
+			false,
+		);
+		expect(
+			recurringSchema.safeParse({
+				name: "Rent",
+				amount: 10,
+				type: "expense",
+				period: "monthly",
+				startDate: "2026-06-01",
+				endDate: "2026-05-31",
+			}).success,
+		).toBe(false);
 	});
 });

@@ -23,7 +23,7 @@ import type { TaskInput } from "@/lib/validations/task";
  */
 
 export function buildExpenseData(input: ExpenseInput, userId: string) {
-	const { date, currency, tags, description, ...rest } = input;
+	const { date, currency, tags, description, skipAccount: _, ...rest } = input;
 	return {
 		...rest,
 		description: description ?? null,
@@ -35,7 +35,7 @@ export function buildExpenseData(input: ExpenseInput, userId: string) {
 }
 
 export function buildIncomeData(input: IncomeInput, userId: string) {
-	const { date, currency, ...rest } = input;
+	const { date, currency, skipAccount: _, ...rest } = input;
 	return {
 		...rest,
 		currency: currency ?? "USD",
@@ -73,11 +73,11 @@ export function buildBudgetData(input: BudgetInput, userId: string) {
 }
 
 export function buildSubscriptionData(input: SubscriptionInput, userId: string) {
-	const { startDate, tags, ...rest } = input;
+	const { startDate, tags, postingChoice: _, ...rest } = input;
 	return {
 		...rest,
 		tags: tags ?? [],
-		startDate: startDate ? new Date(startDate) : new Date(),
+		startDate: new Date((startDate ?? new Date().toISOString()).slice(0, 10)),
 		userId,
 	};
 }
@@ -103,10 +103,7 @@ export function buildAccountData(input: AccountInput, userId: string) {
 	};
 }
 
-export function buildCalendarEventData(
-	input: CalendarEventInput,
-	userId: string,
-) {
+export function buildCalendarEventData(input: CalendarEventInput, userId: string) {
 	const {
 		startAt,
 		endAt,
@@ -135,12 +132,12 @@ export function buildCalendarEventData(
 }
 
 export function buildRecurringData(input: RecurringInput, userId: string) {
-	const { startDate, endDate, currency, tags, ...rest } = input;
+	const { startDate, endDate, currency, tags, postingChoice: _, ...rest } = input;
 	return {
 		...rest,
 		currency: currency ?? "USD",
 		tags: tags ?? [],
-		startDate: startDate ? new Date(startDate) : new Date(),
+		startDate: new Date((startDate ?? new Date().toISOString()).slice(0, 10)),
 		endDate: endDate ? new Date(endDate) : null,
 		userId,
 	};

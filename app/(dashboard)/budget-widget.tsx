@@ -3,13 +3,7 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { budgetProgress } from "@/lib/budget";
 import { formatMoney } from "@/lib/format";
 import { useCurrency } from "@/lib/hooks/use-currency";
@@ -24,20 +18,42 @@ import type { Budget } from "./budgets/create-budget-dialog";
  * page; the dashboard grid renders it as a slot.
  */
 export function BudgetWidget() {
-	const { items: budgets } = useResource<Budget>("/api/budgets");
-	const { items: expenses } = useResource<Expense>("/api/expenses");
+	const {
+		error: budgetError,
+		isLoading: loadingBudgets,
+		items: budgets,
+	} = useResource<Budget>("/api/budgets");
+	const {
+		error: expenseError,
+		isLoading: loadingExpenses,
+		items: expenses,
+	} = useResource<Expense>("/api/expenses");
 	const { currency } = useCurrency();
 	const { rates } = useRates(currency);
 
 	const rows = useMemo(
 		() =>
-			budgets.slice(0, 4).map((b) => ({
-				budget: b,
-				progress: budgetProgress(b, expenses, currency, rates),
-			})),
+			budgets
+				.map((b) => ({
+					budget: b,
+					progress: budgetProgress(
+						b,
+						expenses.filter((e) => e.date.slice(0, 10) <= new Date().toISOString().slice(0, 10)),
+						currency,
+						rates,
+					),
+				}))
+				.sort((a, b) => {
+					const priority = (p: ReturnType<typeof budgetProgress>) =>
+						p.status === "available" ? p.pct : Infinity;
+					return priority(b.progress) - priority(a.progress);
+				})
+				.slice(0, 4),
 		[budgets, expenses, currency, rates],
 	);
 
+	if (budgetError || expenseError) return <p role="alert">Could not load limits.</p>;
+	if (loadingBudgets || loadingExpenses) return <p>Loading limits…</p>;
 	return (
 		<Card>
 			<CardHeader className="flex flex-row items-center justify-between space-y-0">
@@ -71,7 +87,8 @@ export function BudgetWidget() {
 										<span
 											className={`tabular-nums ${progress.over ? "font-semibold text-destructive" : "text-muted-foreground"}`}
 										>
-											{formatMoney(progress.spent, currency)} / {formatMoney(progress.cap, currency)}
+											{formatMoney(progress.spent, currency)} /{" "}
+											{formatMoney(progress.cap, currency)}
 										</span>
 									)}
 								</div>

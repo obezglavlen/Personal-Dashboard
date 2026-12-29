@@ -28,7 +28,7 @@ export type BudgetProgress =
 			spent: number;
 			pct: number;
 			over: boolean;
-	}
+	  }
 	| { status: "unavailable"; missingCurrencies: string[] };
 
 /**
@@ -40,17 +40,11 @@ export function currentMonthRange(ref: Date = new Date()): {
 	end: Date;
 } {
 	const start = new Date(Date.UTC(ref.getFullYear(), ref.getMonth(), 1));
-	const end = new Date(
-		Date.UTC(ref.getFullYear(), ref.getMonth() + 1, 1),
-	);
+	const end = new Date(Date.UTC(ref.getFullYear(), ref.getMonth() + 1, 1));
 	return { start, end };
 }
 
-function matchingExpenses(
-	budget: BudgetLike,
-	expenses: ExpenseLike[],
-	ref: Date,
-): ExpenseLike[] {
+function matchingExpenses(budget: BudgetLike, expenses: ExpenseLike[], ref: Date): ExpenseLike[] {
 	const { start, end } = currentMonthRange(ref);
 	const tagSet = new Set(budget.tags.map((t) => t.toLowerCase()));
 	return expenses.filter((e) => {
@@ -65,12 +59,6 @@ function matchingExpenses(
 	});
 }
 
-/**
- * Sum of the current month's expenses that count toward `budget`, expressed in
- * `displayCurrency`. Tag matching is case-insensitive; an empty budget tag list
- * matches every expense. Kept for existing digest callers: `convertToBase`
- * leaves missing-rate currencies unchanged. Use `budgetProgress` for UI totals.
- */
 export function spentForBudget(
 	budget: BudgetLike,
 	expenses: ExpenseLike[],
@@ -97,8 +85,7 @@ export function budgetProgress(
 		...new Set([budget.currency, ...relevant.map((e) => e.currency)]),
 	].filter(
 		(currency) =>
-			currency !== displayCurrency &&
-			!(Number.isFinite(rates[currency]) && rates[currency] > 0),
+			currency !== displayCurrency && !(Number.isFinite(rates[currency]) && rates[currency] > 0),
 	);
 	if (missingCurrencies.length > 0) {
 		return { status: "unavailable", missingCurrencies };

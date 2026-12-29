@@ -1,33 +1,25 @@
+import { money, entryAmount, currencyCode } from "./money";
 import { z } from "zod";
 
-export const taxConfigSchema = z.object({
+const taxConfigFields = z.object({
 	name: z.string().min(1).max(60),
-	rate: z
-		.union([z.number(), z.string()])
-		.transform((v) => Number(v))
-		.pipe(z.number().min(0).max(100))
-		.default(0),
-	staticAmount: z
-		.union([z.number(), z.string()])
-		.transform((v) => Number(v))
-		.pipe(z.number().nonnegative())
-		.optional()
-		.nullable(),
-	currency: z.string().length(3).default("USD"),
+	rate: money.pipe(z.number().min(0).max(100)).optional(),
+	staticAmount: entryAmount.pipe(z.number().nonnegative()).optional().nullable(),
+	currency: currencyCode.optional(),
 });
+export const taxConfigSchema = taxConfigFields.extend({
+	rate: taxConfigFields.shape.rate.default(0),
+	currency: currencyCode.default("USD"),
+});
+export const taxConfigPatchSchema = taxConfigFields.partial();
 export type TaxConfigInput = z.infer<typeof taxConfigSchema>;
 
 export const taxRecordSchema = z.object({
 	taxConfigId: z.string().min(1).optional().nullable(),
 	month: z.number().int().min(1).max(12),
 	year: z.number().int().min(1900).max(3000),
-	amount: z
-		.union([z.number(), z.string()])
-		.transform((v) => Number(v))
-		.pipe(z.number().nonnegative())
-		.optional()
-		.nullable(),
-	currency: z.string().length(3).optional(),
+	amount: entryAmount.pipe(z.number().nonnegative()).optional().nullable(),
+	currency: currencyCode.optional(),
 	description: z.string().max(500).optional().nullable(),
 });
 export type TaxRecordInput = z.infer<typeof taxRecordSchema>;

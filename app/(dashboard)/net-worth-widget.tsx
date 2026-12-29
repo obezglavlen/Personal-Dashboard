@@ -3,14 +3,8 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
-import { convertToBase, formatMoney } from "@/lib/format";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { convertToBase, displayTotal } from "@/lib/format";
 import { useCurrency } from "@/lib/hooks/use-currency";
 import { useRates } from "@/lib/hooks/use-rates";
 import { useResource } from "@/lib/hooks/use-resource";
@@ -20,20 +14,19 @@ type Goal = { id: string; name: string; target: number; current: number };
 
 /** Dashboard widget: total net worth + top savings goals. */
 export function NetWorthWidget() {
-	const { items: accounts } = useResource<Account>("/api/accounts");
+	const resource = useResource<Account>("/api/accounts");
+	const accounts = resource.items;
 	const { items: goals } = useResource<Goal>("/api/goals");
 	const { currency } = useCurrency();
 	const { rates } = useRates(currency);
 
 	const net = useMemo(
-		() =>
-			accounts.reduce(
-				(s, a) => s + convertToBase(a.balance, a.currency, currency, rates),
-				0,
-			),
+		() => accounts.reduce((s, a) => s + convertToBase(a.balance, a.currency, currency, rates), 0),
 		[accounts, currency, rates],
 	);
 
+	if (resource.error) return <p role="alert">Could not load accounts.</p>;
+	if (resource.isLoading) return <p>Loading accounts…</p>;
 	const topGoals = goals.slice(0, 3);
 
 	return (
@@ -60,13 +53,26 @@ export function NetWorthWidget() {
 						.
 					</p>
 				) : (
-					<p
-						className={`text-3xl font-bold tabular-nums ${net < 0 ? "text-destructive" : ""}`}
-					>
-						{formatMoney(net, currency)}
+					<p className={`text-3xl font-bold tabular-nums ${net < 0 ? "text-destructive" : ""}`}>
+						{displayTotal(
+							net,
+							currency,
+							accounts.map((a) => ({ amount: a.balance, currency: a.currency })),
+						)}
 					</p>
 				)}
 
+				<div className="flex flex-wrap gap-3 text-sm">
+					<Link className="underline" href="/expenses?create=1">
+						Add expense
+					</Link>
+					<Link className="underline" href="/income?create=1">
+						Add income
+					</Link>
+					<Link className="underline" href="/net-worth">
+						Reconcile
+					</Link>
+				</div>
 				{topGoals.length > 0 && (
 					<ul className="space-y-2">
 						{topGoals.map((g) => {
@@ -76,9 +82,7 @@ export function NetWorthWidget() {
 								<li key={g.id} className="space-y-1">
 									<div className="flex items-center justify-between text-xs">
 										<span className="truncate font-medium">{g.name}</span>
-										<span className="text-muted-foreground tabular-nums">
-											{Math.round(pct)}%
-										</span>
+										<span className="text-muted-foreground tabular-nums">{Math.round(pct)}%</span>
 									</div>
 									<div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
 										<div

@@ -9,7 +9,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/db", () => ({
 	prisma: {
+		$queryRaw: vi.fn(),
+		$transaction: vi.fn(async (work) => work((await import("@/lib/db")).prisma)),
+		accountMovement: { create: vi.fn() },
 		financialAccount: {
+			findFirst: vi.fn(async () => row),
 			updateMany: mocks.updateMany,
 			create: mocks.create,
 			update: mocks.update,
@@ -67,10 +71,7 @@ describe("account default flag", () => {
 	});
 
 	it("does not clear defaults for a non-default account", async () => {
-		await route(accountHandlers.create)(
-			request({ name: "Savings", balance: 10 }),
-			undefined,
-		);
+		await route(accountHandlers.create)(request({ name: "Savings", balance: 10 }), undefined);
 
 		expect(mocks.updateMany).not.toHaveBeenCalled();
 	});

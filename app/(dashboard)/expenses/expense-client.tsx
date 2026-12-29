@@ -15,7 +15,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { TagInput } from "@/components/ui/tag-input";
-import { convertToBase, formatMoney } from "@/lib/format";
+import { convertToBase, displayTotal, formatMoney } from "@/lib/format";
 import { useCurrency } from "@/lib/hooks/use-currency";
 import { useRates } from "@/lib/hooks/use-rates";
 import { useResource } from "@/lib/hooks/use-resource";
@@ -28,6 +28,8 @@ const PAGE_SIZES = [10, 25, 50, 100];
 
 export function ExpenseClient() {
 	const {
+		error,
+		isLoading,
 		items: records,
 		mutate,
 		remove: removeRecord,
@@ -38,6 +40,14 @@ export function ExpenseClient() {
 	const [search, setSearch] = useState("");
 	const [tagFilter, setTagFilter] = useState<string[]>([]);
 	const [open, setOpen] = useState(false);
+	useEffect(() => {
+		const url = new URL(window.location.href);
+		if (url.searchParams.get("create") === "1") {
+			setOpen(true);
+			url.searchParams.delete("create");
+			window.history.replaceState(null, "", url);
+		}
+	}, []);
 	const [mode, setMode] = useState<Mode>({ kind: "create" });
 	const [pageSize, setPageSize] = useState(10);
 	const [page, setPage] = useState(0);
@@ -53,8 +63,7 @@ export function ExpenseClient() {
 			if (search) {
 				const q = search.toLowerCase();
 				const matches =
-					r.name.toLowerCase().includes(q) ||
-					r.description?.toLowerCase().includes(q);
+					r.name.toLowerCase().includes(q) || r.description?.toLowerCase().includes(q);
 				if (!matches) return false;
 			}
 			if (selected.size > 0) {
@@ -71,14 +80,10 @@ export function ExpenseClient() {
 
 	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
 	const clampedPage = Math.min(page, totalPages - 1);
-	const paged = filtered.slice(
-		clampedPage * pageSize,
-		clampedPage * pageSize + pageSize,
-	);
+	const paged = filtered.slice(clampedPage * pageSize, clampedPage * pageSize + pageSize);
 
 	const pageIds = paged.map((r) => r.id);
-	const allPageSelected =
-		pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+	const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
 	const somePageSelected = pageIds.some((id) => selected.has(id));
 
 	// Count + total are computed over filtered rows only, so records hidden by
@@ -92,9 +97,7 @@ export function ExpenseClient() {
 		() =>
 			filtered.reduce(
 				(sum, r) =>
-					selected.has(r.id)
-						? sum + convertToBase(r.amount, r.currency, currency, rates)
-						: sum,
+					selected.has(r.id) ? sum + convertToBase(r.amount, r.currency, currency, rates) : sum,
 				0,
 			),
 		[filtered, selected, currency, rates],
@@ -126,9 +129,7 @@ export function ExpenseClient() {
 		try {
 			await removeRecord(id);
 		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Failed to delete expense",
-			);
+			toast.error(err instanceof Error ? err.message : "Failed to delete expense");
 		}
 	}
 
@@ -142,12 +143,22 @@ export function ExpenseClient() {
 		setOpen(true);
 	}
 
+	useEffect(() => {
+		const url = new URL(window.location.href);
+		const id = url.searchParams.get("id");
+		if (!id || isLoading || error) return;
+		const entry = records.find((r) => r.id === id);
+		if (entry) openEdit(entry);
+		else toast.error("This transaction is no longer available.");
+		url.searchParams.delete("id");
+		window.history.replaceState(null, "", url);
+	}, [records, isLoading, error]);
+	if (error) return <p role="alert">Could not load expenses.</p>;
+	if (isLoading) return <p>Loading expenses…</p>;
 	return (
 		<div className="space-y-4 sm:space-y-6">
 			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-					Expenses
-				</h1>
+				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Expenses</h1>
 				<p className="text-sm text-muted-foreground sm:text-base">
 					Track spending by category. Tag each expense to group it.
 				</p>
@@ -188,12 +199,15 @@ export function ExpenseClient() {
 			{selectedCount > 0 && (
 				<Card className="border-primary/50 bg-primary/5">
 					<CardContent className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-						<span className="text-sm font-medium">
-							{selectedCount} selected
-						</span>
+						<span className="text-sm font-medium">{selectedCount} selected</span>
 						<div className="flex items-center gap-4">
 							<span className="text-base font-bold tabular-nums">
-								Total: {formatMoney(selectedTotal, currency)}
+								Total:{" "}
+								{displayTotal(
+									selectedTotal,
+									currency,
+									filtered.filter((r) => selected.has(r.id)),
+								)}
 							</span>
 							<Button variant="ghost" size="sm" onClick={clearSelection}>
 								Clear
@@ -227,10 +241,7 @@ export function ExpenseClient() {
 						<tbody>
 							{filtered.length === 0 && (
 								<tr>
-									<td
-										colSpan={6}
-										className="py-6 text-center text-muted-foreground"
-									>
+									<td colSpan={6} className="py-6 text-center text-muted-foreground">
 										No expenses. Use the Create button above.
 									</td>
 								</tr>
@@ -317,26 +328,17 @@ export function ExpenseClient() {
 											ariaLabel="Select expense"
 										/>
 										<span className="text-sm font-semibold">{r.name}</span>
-										<span className="text-xs text-muted-foreground">
-											{r.date.slice(0, 10)}
-										</span>
+										<span className="text-xs text-muted-foreground">{r.date.slice(0, 10)}</span>
 									</div>
 									{r.description && (
-										<p className="mt-1 text-xs text-muted-foreground">
-											{r.description}
-										</p>
+										<p className="mt-1 text-xs text-muted-foreground">{r.description}</p>
 									)}
 									<div className="mt-2">
 										<TagChips tags={r.tags} />
 									</div>
 								</div>
 								<div className="flex shrink-0 gap-1">
-									<Button
-										variant="ghost"
-										size="icon"
-										onClick={() => openEdit(r)}
-										aria-label="Edit"
-									>
+									<Button variant="ghost" size="icon" onClick={() => openEdit(r)} aria-label="Edit">
 										<Pencil className="h-4 w-4" />
 									</Button>
 									<Button
@@ -411,15 +413,11 @@ function Checkbox({
 }
 
 function TagChips({ tags }: { tags: string[] }) {
-	if (tags.length === 0)
-		return <span className="text-muted-foreground">—</span>;
+	if (tags.length === 0) return <span className="text-muted-foreground">—</span>;
 	return (
 		<div className="flex flex-wrap gap-1">
 			{tags.map((t) => (
-				<span
-					key={t}
-					className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-				>
+				<span key={t} className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
 					{t}
 				</span>
 			))}
@@ -448,10 +446,7 @@ function Pagination({
 		<div className="mt-4 flex flex-col gap-3 border-t pt-4 text-sm sm:flex-row sm:items-center sm:justify-between">
 			<div className="flex items-center gap-2">
 				<span className="text-muted-foreground">Per page</span>
-				<Select
-					value={String(pageSize)}
-					onValueChange={(v) => onPageSizeChange(Number(v))}
-				>
+				<Select value={String(pageSize)} onValueChange={(v) => onPageSizeChange(Number(v))}>
 					<SelectTrigger className="w-20">
 						<SelectValue />
 					</SelectTrigger>

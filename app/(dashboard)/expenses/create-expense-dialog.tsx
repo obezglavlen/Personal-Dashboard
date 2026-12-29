@@ -115,7 +115,8 @@ export function CreateExpenseDialog({
 		const body = {
 			name,
 			description: description || null,
-			accountId,
+			accountId: accountId === "unlinked" ? null : accountId,
+			skipAccount: accountId === "unlinked",
 			amount: amount !== "" ? Number(amount) : 0,
 			currency,
 			// Store the picked calendar day at UTC midnight so the day the user
@@ -130,19 +131,14 @@ export function CreateExpenseDialog({
 			} else {
 				await apiPost("/api/expenses", body);
 			}
-			toast.success(
-				mode.kind === "edit" ? "Expense updated" : "Expense created",
-			);
+			toast.success(mode.kind === "edit" ? "Expense updated" : "Expense created");
 			onSaved();
 			onModeChange({ kind: "create" });
 			onOpenChange(false);
 		} catch (err) {
-			toast.error(
-				mode.kind === "edit"
-					? "Failed to update expense"
-					: "Failed to create expense",
-				{ description: err instanceof Error ? err.message : undefined },
-			);
+			toast.error(mode.kind === "edit" ? "Failed to update expense" : "Failed to create expense", {
+				description: err instanceof Error ? err.message : undefined,
+			});
 		}
 	}
 
@@ -234,6 +230,7 @@ export function CreateExpenseDialog({
 							value={accountId}
 							onChange={setAccountId}
 							allowDefault={mode.kind === "create"}
+							allowUnlinked
 						/>
 						<p className="text-xs text-muted-foreground">
 							{mode.kind === "create"

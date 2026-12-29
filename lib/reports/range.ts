@@ -58,3 +58,19 @@ export function isInRange(iso: string, range: DateRange): boolean {
 	const d = new Date(iso);
 	return d >= range.start && d < range.end;
 }
+
+/** Keep the chart buckets aligned with the selected inclusive calendar days. */
+export function chartWindow(range: DateRange) {
+	const now = new Date(Math.min(Date.now(), range.end.getTime() - 1));
+	const days = Math.max(0, Math.ceil((now.getTime() - range.start.getTime()) / 86400000));
+	const months =
+		(now.getUTCFullYear() - range.start.getUTCFullYear()) * 12 +
+		now.getUTCMonth() -
+		range.start.getUTCMonth() +
+		1;
+	return {
+		now,
+		unit: days <= 45 ? ("day" as const) : ("month" as const),
+		count: days <= 45 ? days : Math.min(1200, months),
+	};
+}

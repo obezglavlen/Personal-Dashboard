@@ -3,13 +3,7 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatMoney } from "@/lib/format";
 import { useResource } from "@/lib/hooks/use-resource";
 
@@ -52,7 +46,9 @@ function RecentTransactions<T extends Row>({
 	emptyText: ReactNode;
 	limit?: number;
 }) {
-	const { items } = useResource<T>(path);
+	const { items, error, isLoading } = useResource<T>(path);
+	if (error) return <p role="alert">Could not load {title}.</p>;
+	if (isLoading) return <p>Loading {title}…</p>;
 	const rows = items.slice(0, limit);
 
 	return (
@@ -81,14 +77,10 @@ function RecentTransactions<T extends Row>({
 							>
 								<div className="min-w-0">
 									<p className="truncate text-sm font-medium">{labelOf(row)}</p>
-									<p className="text-xs text-muted-foreground">
-										{fmtDate(row.date)}
-									</p>
+									<p className="text-xs text-muted-foreground">{fmtDate(row.date)}</p>
 								</div>
 								<span className="shrink-0 text-sm font-medium tabular-nums">
-									{row.amount != null
-										? formatMoney(row.amount, row.currency)
-										: "—"}
+									{row.amount != null ? formatMoney(row.amount, row.currency) : "—"}
 								</span>
 							</li>
 						))}

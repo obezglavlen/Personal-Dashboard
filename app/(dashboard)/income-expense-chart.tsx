@@ -12,13 +12,7 @@ import {
 	YAxis,
 } from "recharts";
 import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TagInput } from "@/components/ui/tag-input";
 import { bucketKey, bucketLabel, projectForecast } from "@/lib/forecast";
 import { convertToBase, formatMoney } from "@/lib/format";
@@ -27,13 +21,6 @@ import { useCurrency } from "@/lib/hooks/use-currency";
 import { useHistoricalRates } from "@/lib/hooks/use-historical-rates";
 import { useResource } from "@/lib/hooks/use-resource";
 import type { Period } from "@/lib/recurring-dates";
-
-type TaxRecord = {
-	id: string;
-	date: string;
-	amount: number | null;
-	currency: string | null;
-};
 
 type Income = {
 	id: string;
@@ -51,6 +38,7 @@ type Expense = {
 };
 
 type Subscription = {
+	tags: string[];
 	id: string;
 	price: number;
 	period: Period;
@@ -59,6 +47,7 @@ type Subscription = {
 };
 
 type Recurring = {
+	tags: string[];
 	id: string;
 	amount: number;
 	type: "income" | "expense";
@@ -93,17 +82,25 @@ const PERIODS: { label: string; unit: "day" | "month"; count: number }[] = [
 	{ label: "6Y", unit: "month", count: 72 },
 ];
 
-export function IncomeExpenseChart() {
-	const { items: records } = useResource<TaxRecord>("/api/tax-records");
-	const { items: income } = useResource<Income>("/api/income");
-	const { items: expenses } = useResource<Expense>("/api/expenses");
-	const { items: subs } = useResource<Subscription>("/api/subscriptions");
-	const { items: recurring } = useResource<Recurring>("/api/recurring");
+import { chartWindow, isInRange, type DateRange } from "@/lib/reports/range";
+
+export function IncomeExpenseChart({ range }: { range?: DateRange }) {
+	const incomeResource = useResource<Income>("/api/income");
+	const income = incomeResource.items;
+	const expensesResource = useResource<Expense>("/api/expenses");
+	const expenses = expensesResource.items;
+	const subsResource = useResource<Subscription>("/api/subscriptions");
+	const subs = subsResource.items;
+	const recurringResource = useResource<Recurring>("/api/recurring");
+	const recurring = recurringResource.items;
 	const { currency } = useCurrency();
 	const { ratesForDate } = useHistoricalRates(currency);
 	// Default to 1Y (index into PERIODS).
 	const [periodIdx, setPeriodIdx] = useState(4);
-	const period = PERIODS[periodIdx];
+	const period = useMemo(
+		() => (range ? chartWindow(range) : PERIODS[periodIdx]),
+		[range, periodIdx],
+	);
 	const [tagFilter, setTagFilter] = useState<string[]>([]);
 
 	// Distinct tags across expenses, for the search-bar autocomplete. Tax
@@ -112,17 +109,17 @@ export function IncomeExpenseChart() {
 	const catalog = useAllTags();
 	const allTags = useMemo(() => {
 		const set = new Set(catalog);
-		if ((records ?? []).some((r) => r.amount != null)) {
+		if (expenses.some((e) => e.tags.includes(TAX_TAG))) {
 			set.add(TAX_TAG);
 		}
 		return [...set].sort((a, b) => a.localeCompare(b));
-	}, [catalog, records]);
+	}, [catalog, expenses]);
 
 	const data = useMemo<Bucket[]>(() => {
 		// Build contiguous historical buckets ending at the current day/month so
 		// empty periods still render as gaps rather than collapsing. Day-unit
 		// periods bucket by calendar day; month-unit periods by month.
-		const now = new Date();
+		const now = range ? chartWindow(range).now : new Date();
 		const byDay = period.unit === "day";
 		const multiYear = !byDay && period.count > 12;
 		const buckets: Bucket[] = [];
@@ -130,8 +127,8 @@ export function IncomeExpenseChart() {
 
 		for (let i = period.count - 1; i >= 0; i--) {
 			const d = byDay
-				? new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
-				: new Date(now.getFullYear(), now.getMonth() - i, 1);
+				? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i))
+				: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
 			index.set(bucketKey(d, byDay), buckets.length);
 			buckets.push({
 				key: bucketKey(d, byDay),
@@ -149,29 +146,26 @@ export function IncomeExpenseChart() {
 
 		// Income is never tag-filtered.
 		for (const r of income ?? []) {
-			if (r.amount == null) continue;
+			if (
+				(range && !isInRange(r.date, range)) ||
+				r.amount == null ||
+				r.date.slice(0, 10) > now.toISOString().slice(0, 10)
+			)
+				continue;
 			const slot = index.get(bucketKey(new Date(r.date), byDay));
 			if (slot == null) continue;
 			// Non-forecast buckets always start numeric, never null.
 			buckets[slot].income! += toBase(r.amount, r.currency ?? currency, r.date);
 		}
 
-		// Tax expense records carry the implicit TAX_TAG so a tag filter only
-		// counts them when "taxes" is selected.
-		for (const r of records ?? []) {
-			if (r.amount == null) continue;
-			if (selected.size > 0 && !selected.has(TAX_TAG)) continue;
-			const slot = index.get(bucketKey(new Date(r.date), byDay));
-			if (slot == null) continue;
-			buckets[slot].expense! += toBase(r.amount, r.currency ?? currency, r.date);
-		}
-
 		// Standalone expenses, filtered by selected tags (any-match; none ⇒ all).
 		for (const e of expenses ?? []) {
 			if (
-				selected.size > 0 &&
-				!e.tags.some((t) => selected.has(t.toLowerCase()))
-			) {
+				(range && !isInRange(e.date, range)) ||
+				e.date.slice(0, 10) > now.toISOString().slice(0, 10)
+			)
+				continue;
+			if (selected.size > 0 && !e.tags.some((t) => selected.has(t.toLowerCase()))) {
 				continue;
 			}
 			const slot = index.get(bucketKey(new Date(e.date), byDay));
@@ -179,22 +173,19 @@ export function IncomeExpenseChart() {
 			buckets[slot].expense! += toBase(e.amount, e.currency, e.date);
 		}
 
-		// Estimate the recurring monthly tax expense from the trailing months, so
-		// the forecast can repeat it forward (there is no recurring-tax model).
+		if (range) return buckets;
 		const taxFrom = new Date(
-			now.getFullYear(),
-			now.getMonth() - TAX_LOOKBACK_MONTHS,
-			now.getDate(),
+			Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - TAX_LOOKBACK_MONTHS, 1),
 		);
-		let taxSum = 0;
-		for (const r of records ?? []) {
-			if (r.amount == null) continue;
-			const d = new Date(r.date);
-			if (d < taxFrom || d > now) continue;
-			taxSum += toBase(r.amount, r.currency ?? currency, r.date);
-		}
-		const monthlyTaxAvg = taxSum / TAX_LOOKBACK_MONTHS;
-
+		const taxSum = expenses
+			.filter(
+				(e) => e.tags.includes(TAX_TAG) && new Date(e.date) >= taxFrom && new Date(e.date) <= now,
+			)
+			.reduce((sum, e) => sum + toBase(e.amount, e.currency, e.date), 0);
+		const monthlyTaxAvg =
+			selected.size && !selected.has(TAX_TAG) ? 0 : taxSum / TAX_LOOKBACK_MONTHS;
+		const matches = (tags: string[]) =>
+			!selected.size || tags.some((t) => selected.has(t.toLowerCase()));
 		// Forward projection: index 0 is the current period's not-yet-recorded
 		// remainder (stacked under the actual bar at the same x); the rest are
 		// future estimate-only buckets.
@@ -202,8 +193,8 @@ export function IncomeExpenseChart() {
 			now,
 			unit: period.unit,
 			multiYear,
-			subscriptions: subs ?? [],
-			recurring: recurring ?? [],
+			subscriptions: subs.filter((s) => matches([...s.tags, "subscription"])),
+			recurring: recurring.filter((r) => r.type === "income" || matches([...r.tags, "recurring"])),
 			monthlyTaxAvg,
 			convert: toBase,
 		});
@@ -225,20 +216,29 @@ export function IncomeExpenseChart() {
 		}
 
 		return buckets;
-	}, [records, income, expenses, subs, recurring, period, tagFilter, currency, ratesForDate]);
+	}, [income, expenses, subs, recurring, period, tagFilter, currency, ratesForDate, range]);
 
+	const sources = [incomeResource, expensesResource, subsResource, recurringResource];
+	if (sources.some((s) => s.error)) return <p role="alert">Could not load chart.</p>;
+	if (sources.some((s) => s.isLoading)) return <p>Loading chart…</p>;
+	if (data.some((b) => [b.income, b.expense, b.incomeF, b.expenseF].some(Number.isNaN)))
+		return <p role="status">Chart unavailable · Missing exchange rates</p>;
 	return (
 		<Card>
 			<CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
 				<div>
 					<CardTitle>Income vs Expense</CardTitle>
 					<CardDescription>
-						{period.unit === "day" ? "Daily" : "Monthly"} totals over the
-						selected period, with an outlined{" "}
-						{period.unit === "day" ? "+14d" : "+3mo"} estimate ({currency})
+						{period.unit === "day" ? "Daily" : "Monthly"} totals over the selected period{" "}
+						{range ? "" : `with an outlined ${period.unit === "day" ? "+14d" : "+3mo"} estimate`} (
+						{currency})
 					</CardDescription>
 				</div>
-				<div className="flex flex-wrap gap-1">
+				<div
+					className="flex flex-wrap gap-1"
+					hidden={!!range}
+					style={{ display: range ? "none" : undefined }}
+				>
 					{PERIODS.map((p, i) => (
 						<Button
 							key={p.label}
@@ -264,10 +264,7 @@ export function IncomeExpenseChart() {
 				</div>
 				<div className="h-72 w-full">
 					<ResponsiveContainer width="100%" height="100%">
-						<BarChart
-							data={data}
-							margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-						>
+						<BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
 							<CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
 							<XAxis
 								dataKey="label"
@@ -286,8 +283,7 @@ export function IncomeExpenseChart() {
 									borderRadius: 8,
 									fontSize: 12,
 									padding: "8px 12px",
-									boxShadow:
-										"0 4px 12px rgba(0,0,0,0.15), 0 2px 4px rgba(0,0,0,0.1)",
+									boxShadow: "0 4px 12px rgba(0,0,0,0.15), 0 2px 4px rgba(0,0,0,0.1)",
 								}}
 								labelStyle={{
 									color: "var(--popover-foreground)",
