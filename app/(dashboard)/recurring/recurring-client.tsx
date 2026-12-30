@@ -1,5 +1,6 @@
 "use client";
 
+import { TagChips } from "@/components/ui/tag-chips";
 import { ArrowDownCircle, ArrowUpCircle, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -174,10 +175,10 @@ export function RecurringClient() {
 					}}
 				/>
 			)}
-			<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-				<div className="flex flex-col gap-1">
-					<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Recurring</h1>
-					<p className="text-sm text-muted-foreground sm:text-base">
+			<div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end md:justify-between">
+				<div className="flex flex-col gap-1 md:flex-1 md:min-w-80">
+					<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Recurring</h1>
+					<p className="text-sm text-muted-foreground">
 						Recurring income and expenses. Auto-post turns each due charge into an expense (or
 						income) automatically. Amounts in {currency}.
 					</p>
@@ -185,22 +186,20 @@ export function RecurringClient() {
 				<div className="flex flex-col gap-2 sm:flex-row">
 					<Button
 						variant="outline"
-						size="sm"
 						onClick={postDue}
 						disabled={posting}
 						className="w-full sm:w-auto"
 					>
-						<RefreshCw className="mr-2 h-4 w-4" /> Post due now
+						<RefreshCw className={`h-4 w-4 ${posting ? "animate-spin" : ""}`} /> Post due now
 					</Button>
 					<Button
-						size="sm"
 						onClick={() => {
 							setEdit(null);
 							setOpen(true);
 						}}
 						className="w-full sm:w-auto"
 					>
-						<Plus className="mr-2 h-4 w-4" /> Add recurring
+						<Plus className="h-4 w-4" /> Add recurring
 					</Button>
 				</div>
 			</div>
@@ -236,14 +235,14 @@ export function RecurringClient() {
 					</CardContent>
 				</Card>
 			) : (
-				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
 					{items.map((r) => (
 						<Card key={r.id}>
-							<CardContent className="flex items-start justify-between gap-2 pt-6">
-								<div className="min-w-0">
+							<CardContent className="flex items-start justify-between gap-2 pt-4 sm:pt-6">
+								<div className="min-w-0 flex-1">
 									<div className="flex items-center gap-2">
 										{r.type === "income" ? (
-											<ArrowUpCircle className="h-4 w-4 shrink-0 text-green-600 dark:text-green-500" />
+											<ArrowUpCircle className="h-4 w-4 shrink-0 text-green-400" />
 										) : (
 											<ArrowDownCircle className="h-4 w-4 shrink-0 text-destructive" />
 										)}
@@ -251,8 +250,12 @@ export function RecurringClient() {
 									</div>
 									<p className="mt-1 text-xs capitalize text-muted-foreground">
 										{r.period}
-										{r.tags.length ? ` · ${r.tags.join(", ")}` : ""}
 									</p>
+									{r.tags.length > 0 && (
+										<div className="mt-2">
+											<TagChips tags={r.tags} />
+										</div>
+									)}
 									<p className="mt-2 text-lg font-bold tabular-nums">
 										{formatMoney(r.amount, r.currency)}
 									</p>
@@ -302,15 +305,15 @@ function SummaryCard({
 }) {
 	const color =
 		tone === "positive"
-			? "text-green-600 dark:text-green-500"
+			? "text-green-400"
 			: tone === "negative"
 				? "text-destructive"
 				: "";
 	return (
 		<Card>
-			<CardContent className="pt-6">
+			<CardContent className="pt-4 sm:pt-6">
 				<p className="text-xs text-muted-foreground sm:text-sm">{label}</p>
-				<p className={`text-2xl font-bold tabular-nums sm:text-3xl ${color}`}>
+				<p className={`text-2xl font-semibold tracking-tight tabular-nums xl:text-3xl ${color}`}>
 					{formatMoney(value, currency)}
 				</p>
 			</CardContent>
@@ -402,7 +405,7 @@ function RecurringDialog({
 							placeholder="e.g. Rent, Salary"
 						/>
 					</div>
-					<div className="grid grid-cols-2 gap-4">
+					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 						<div className="space-y-2">
 							<Label htmlFor="rec-type">Type</Label>
 							<Select value={form.type} onValueChange={(v) => set("type", v as Form["type"])}>
@@ -428,7 +431,7 @@ function RecurringDialog({
 							</Select>
 						</div>
 					</div>
-					<div className="grid grid-cols-2 gap-4">
+					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 						<div className="space-y-2">
 							<Label htmlFor="rec-amount">Amount</Label>
 							<Input

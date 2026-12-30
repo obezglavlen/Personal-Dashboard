@@ -124,9 +124,9 @@ export function CommandPalette({
 	return (
 		<DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
 			<DialogPrimitive.Portal>
-				<DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+				<DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
 				<DialogPrimitive.Content
-					className="fixed left-1/2 top-[12vh] z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl"
+					className="fixed left-1/2 top-[12dvh] z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-[8px] data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
 					aria-modal="true"
 					aria-describedby={undefined}
 					onOpenAutoFocus={() => {
@@ -143,10 +143,10 @@ export function CommandPalette({
 						onChange={(e) => setQuery(e.target.value)}
 						onKeyDown={onKeyDown}
 						placeholder="Search or jump to…"
-						className="w-full border-b border-border bg-transparent px-4 py-3 text-sm outline-none placeholder:text-muted-foreground"
+						className="w-full border-b border-border bg-transparent px-4 py-3 text-base sm:text-sm outline-none placeholder:text-muted-foreground"
 						aria-label="Search"
 					/>
-					<ul className="max-h-[60vh] overflow-y-auto p-2">
+					<ul className="max-h-[60dvh] overflow-y-auto p-2">
 						{results.length === 0 ? (
 							<li className="px-3 py-6 text-center text-sm text-muted-foreground">
 								{error ? "Search unavailable" : query.trim() && !hits ? "Searching…" : "No results"}
@@ -165,7 +165,7 @@ export function CommandPalette({
 													type="button"
 													onClick={() => r.onSelect()}
 													onMouseEnter={() => setActive(index)}
-													className={`flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left text-sm ${
+													className={`flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left text-sm transition-colors duration-100 ${
 														index === active
 															? "bg-accent text-accent-foreground"
 															: "hover:bg-accent/50"
@@ -173,7 +173,7 @@ export function CommandPalette({
 												>
 													<span className="font-medium">{r.label}</span>
 													{r.sub && (
-														<span className="truncate text-xs text-muted-foreground">{r.sub}</span>
+														<span className="max-w-full truncate text-xs text-muted-foreground">{r.sub}</span>
 													)}
 												</button>
 											</li>

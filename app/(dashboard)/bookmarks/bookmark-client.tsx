@@ -72,14 +72,14 @@ export function BookmarkClient() {
   return (
     <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Bookmarks</h1>
-        <p className="text-sm text-muted-foreground sm:text-base">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Bookmarks</h1>
+        <p className="text-sm text-muted-foreground">
           Save and organise links across categories.
         </p>
       </div>
 
       <Card>
-        <CardContent className="flex flex-col gap-3 pt-6 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4">
+        <CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4 sm:pt-6">
           <div className="space-y-2 sm:flex-1 sm:min-w-48">
             <Label htmlFor="bm-search">Search</Label>
             <div className="relative">
@@ -99,7 +99,7 @@ export function BookmarkClient() {
               id="bm-cat"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:h-9 sm:w-48"
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:w-48"
             >
               <option value="all">All categories</option>
               {categories.map((c) => (
@@ -110,7 +110,7 @@ export function BookmarkClient() {
           <Dialog open={showForm} onOpenChange={setShowForm}>
             <DialogTrigger asChild>
               <Button className="sm:w-auto">
-                <Plus className="mr-2 h-4 w-4" /> Add Bookmark
+                <Plus className="h-4 w-4" /> Add Bookmark
               </Button>
             </DialogTrigger>
             <DialogContent>
@@ -164,7 +164,7 @@ export function BookmarkClient() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((bm) => (
             <Card key={bm.id} className="flex flex-col transition-colors hover:bg-accent/40">
               <CardHeader className="flex flex-row items-start justify-between space-y-0">

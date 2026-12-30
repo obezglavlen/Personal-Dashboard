@@ -1,5 +1,6 @@
 "use client";
 
+import { TagChips } from "@/components/ui/tag-chips";
 import { Plus, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -285,27 +286,30 @@ export function SubscriptionClient() {
 					}}
 				/>
 			)}
-			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Subscriptions</h1>
-				<p className="text-sm text-muted-foreground sm:text-base">
-					Track recurring expenses and see past or projected spend.
-				</p>
-			</div>
-			<div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-				{autoCount > 0 && (
-					<Button
-						variant="outline"
-						onClick={postDue}
-						disabled={posting}
-						className="w-full sm:w-auto"
-					>
-						<RefreshCw className={`mr-2 h-4 w-4 ${posting ? "animate-spin" : ""}`} />
-						{posting ? "Posting…" : "Post due now"}
+			<div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+				<div className="flex flex-col gap-1">
+					<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Subscriptions</h1>
+					<p className="text-sm text-muted-foreground">
+						Track recurring expenses and see past or projected spend.
+					</p>
+				</div>
+				<div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row">
+					{autoCount > 0 && (
+						<Button
+							variant="outline"
+							onClick={postDue}
+							disabled={posting}
+							className="w-full sm:w-auto"
+						>
+							<RefreshCw className={`h-4 w-4 ${posting ? "animate-spin" : ""}`} />
+							{posting ? "Posting…" : "Post due now"}
+						</Button>
+					)}
+					<Button className="w-full sm:w-auto" onClick={openCreate}>
+						<Plus className="h-4 w-4" /> Add Subscription
 					</Button>
-				)}
-				<Button className="w-full sm:w-auto" onClick={openCreate}>
-					<Plus className="mr-2 h-4 w-4" /> Add Subscription
-				</Button>
+				</div>
+			</div>
 				<Dialog
 					open={open}
 					onOpenChange={(v) => {
@@ -328,7 +332,7 @@ export function SubscriptionClient() {
 									onChange={(e) => setForm({ ...form, name: e.target.value })}
 								/>
 							</div>
-							<div className="grid grid-cols-2 gap-4">
+							<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 								<div className="space-y-2">
 									<Label htmlFor="sub-price">Price</Label>
 									<Input
@@ -417,14 +421,13 @@ export function SubscriptionClient() {
 						</form>
 					</DialogContent>
 				</Dialog>
-			</div>
 
 			{/* Totals */}
 			<Card>
-				<CardContent className="flex flex-col gap-3 pt-6 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-4">
+				<CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-4 sm:pt-6">
 					<div>
 						<p className="text-xs text-muted-foreground sm:text-sm">Total per {viewLabel(view)}</p>
-						<p className="text-2xl font-bold tabular-nums sm:text-3xl">
+						<p className="text-2xl font-semibold tracking-tight tabular-nums xl:text-3xl">
 							{formatMoney(totalAtView, currency)}
 						</p>
 					</div>
@@ -432,7 +435,7 @@ export function SubscriptionClient() {
 						<p className="text-xs text-muted-foreground sm:text-sm">
 							{isFuture ? "Projected spend by" : "Spent as of"} {asOf}
 						</p>
-						<p className="text-2xl font-bold tabular-nums sm:text-3xl">
+						<p className="text-2xl font-semibold tracking-tight tabular-nums xl:text-3xl">
 							{displayTotal(
 								cumulative,
 								currency,
@@ -453,7 +456,7 @@ export function SubscriptionClient() {
 
 			{/* Filter line */}
 			<Card>
-				<CardContent className="flex flex-col gap-3 pt-6 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4">
+				<CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4 sm:pt-6">
 					<div className="space-y-2">
 						<Label htmlFor="sub-sort">Sort by</Label>
 						<Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
@@ -555,8 +558,8 @@ function Group({
 			<div className="space-y-2">
 				{items.map((s) => (
 					<Card key={s.id}>
-						<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-							<CardTitle className="text-sm">{s.name}</CardTitle>
+						<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 pb-2">
+							<CardTitle className="min-w-0 text-sm">{s.name}</CardTitle>
 							<CardActions
 								auto={s.autoExpense}
 								onEdit={() => onEdit(s)}
@@ -575,8 +578,12 @@ function Group({
 								<span className="font-medium">
 									{formatMoney(convert(perMonth(s), view), s.currency)} / {viewLabel(view)}
 								</span>
-								{s.tags.length ? ` · ${s.tags.join(", ")}` : ""}
 							</p>
+							{s.tags.length > 0 && (
+								<div className="mt-2">
+									<TagChips tags={s.tags} />
+								</div>
+							)}
 							{s.currency !== baseCurrency && (
 								<p className="text-xs text-muted-foreground">
 									≈{" "}

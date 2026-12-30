@@ -168,7 +168,7 @@ function TaskCardView({
 		>
 			<CardHeader className="pb-2">
 				<div className="flex items-start justify-between gap-2">
-					<div className="flex items-start gap-1.5">
+					<div className="flex min-w-0 items-start gap-1.5">
 						{handleProps ? (
 							<button
 								type="button"
@@ -390,22 +390,24 @@ export function TaskClient() {
 
 	return (
 		<div className="space-y-4 sm:space-y-6">
-			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Tasks</h1>
-				<p className="text-sm text-muted-foreground sm:text-base">
-					Kanban board — drag cards between columns to change status.
-				</p>
-			</div>
-			<div className="flex justify-end">
-				<Button
-					onClick={() => {
-						setForm(EMPTY_FORM);
-						setShowForm(true);
-					}}
-					className="w-full sm:w-auto"
-				>
-					<Plus className="mr-2 h-4 w-4" /> Add Task
-				</Button>
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+				<div className="flex flex-col gap-1">
+					<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Tasks</h1>
+					<p className="text-sm text-muted-foreground">
+						Kanban board — drag cards between columns to change status.
+					</p>
+				</div>
+				<div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row">
+					<Button
+						onClick={() => {
+							setForm(EMPTY_FORM);
+							setShowForm(true);
+						}}
+						className="w-full sm:w-auto"
+					>
+						<Plus className="h-4 w-4" /> Add Task
+					</Button>
+				</div>
 			</div>
 
 			<Dialog open={showForm} onOpenChange={setShowForm}>
@@ -439,7 +441,7 @@ export function TaskClient() {
 				onDragEnd={onDragEnd}
 				onDragCancel={() => setActiveId(null)}
 			>
-				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
 					{COLUMNS.map((col) => {
 						const colTasks = tasks?.filter((t) => t.status === col) ?? [];
 						return (

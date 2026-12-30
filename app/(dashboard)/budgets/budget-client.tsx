@@ -1,5 +1,6 @@
 "use client";
 
+import { TagChips } from "@/components/ui/tag-chips";
 import { AlertTriangle, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -89,17 +90,19 @@ export function BudgetClient() {
 	if (loadingBudgets || loadingExpenses) return <p>Loading limits…</p>;
 	return (
 		<div className="space-y-4 sm:space-y-6">
-			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Limits</h1>
-				<p className="text-sm text-muted-foreground sm:text-base">
-					Set a monthly cap and track this month&apos;s spending against it. Amounts shown in{" "}
-					{currency}.
-				</p>
-			</div>
-			<div className="flex justify-end">
-				<Button onClick={openCreate} className="w-full sm:w-auto">
-					<Plus className="mr-2 h-4 w-4" /> Create
-				</Button>
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+				<div className="flex flex-col gap-1">
+					<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Limits</h1>
+					<p className="text-sm text-muted-foreground">
+						Set a monthly cap and track this month&apos;s spending against it. Amounts shown in{" "}
+						{currency}.
+					</p>
+				</div>
+				<div className="sm:shrink-0">
+					<Button onClick={openCreate} className="w-full sm:w-auto">
+						<Plus className="h-4 w-4" /> Create
+					</Button>
+				</div>
 			</div>
 
 			{rows.length === 0 ? (
@@ -109,16 +112,20 @@ export function BudgetClient() {
 					</CardContent>
 				</Card>
 			) : (
-				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
 					{rows.map(({ budget: b, progress }) => (
 						<Card key={b.id}>
-							<CardContent className="space-y-3 pt-6">
+							<CardContent className="space-y-3 pt-4 sm:pt-6">
 								<div className="flex items-start justify-between gap-2">
 									<div className="min-w-0">
 										<p className="truncate text-sm font-semibold">{b.name}</p>
-										<p className="text-xs text-muted-foreground">
-											{b.tags.length === 0 ? "All expenses" : b.tags.join(", ")}
-										</p>
+										<div className="mt-1">
+											{b.tags.length ? (
+												<TagChips tags={b.tags} />
+											) : (
+												<p className="text-xs text-muted-foreground">All expenses</p>
+											)}
+										</div>
 									</div>
 									<div className="flex shrink-0 gap-1">
 										<Button
@@ -147,7 +154,7 @@ export function BudgetClient() {
 								) : (
 									<>
 										<ProgressBar pct={progress.pct} over={progress.over} />
-										<div className="flex items-center justify-between text-sm tabular-nums">
+										<div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums">
 											<span className={progress.over ? "font-semibold text-destructive" : ""}>
 												{formatMoney(progress.spent, currency)}
 											</span>
@@ -192,7 +199,7 @@ function ProgressBar({ pct, over }: { pct: number; over: boolean }) {
 			aria-valuemax={100}
 		>
 			<div
-				className={`h-full rounded-full transition-all ${over ? "bg-destructive" : "bg-primary"}`}
+				className={`h-full rounded-full transition-[width,background-color] duration-300 ease-out ${over ? "bg-destructive" : "bg-primary"}`}
 				style={{ width: `${width}%` }}
 			/>
 		</div>

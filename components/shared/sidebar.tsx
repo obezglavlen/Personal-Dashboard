@@ -137,7 +137,7 @@ export function Sidebar({
   return (
     <>
       {/* Desktop rail (>= lg). On mobile it's hidden; the drawer handles it. */}
-      <aside className="glass-panel hidden lg:my-4 lg:ml-4 lg:flex rounded-2xl w-64 shrink-0 flex-col border text-sidebar-foreground">
+      <aside className="dashboard-rail glass-panel hidden lg:my-4 lg:ml-4 lg:flex rounded-2xl w-64 shrink-0 flex-col border text-sidebar-foreground">
         {nav}
       </aside>
 
@@ -223,7 +223,7 @@ function NavBody({
         </div>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
         {editing ? (
           <DndContext
             sensors={sensors}
@@ -252,7 +252,7 @@ function NavBody({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-3 rounded-full px-3 py-2 text-sm font-medium transition-colors",
+                  "flex items-center gap-3 rounded-full px-3 py-2 text-sm font-medium transition-colors duration-150",
                   isActive
                     ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/45%)]"
                     : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
@@ -274,7 +274,7 @@ function NavBody({
               <Button
                 variant="outline"
                 size="sm"
-                className="flex-1"
+                className="min-w-0 flex-1"
                 onClick={onCancel}
                 disabled={saving}
               >
@@ -282,7 +282,7 @@ function NavBody({
               </Button>
               <Button
                 size="sm"
-                className="flex-1"
+                className="min-w-0 flex-1"
                 onClick={onSave}
                 disabled={saving}
               >

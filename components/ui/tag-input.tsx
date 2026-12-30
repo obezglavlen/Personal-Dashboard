@@ -242,7 +242,7 @@ export function TagInput({
 
 	return (
 		<div ref={containerRef} className={cn("relative min-w-0", className)}>
-			<div className="flex min-h-11 w-full min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-foreground/40 bg-background px-2 py-1.5 text-sm ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+			<div className="flex min-h-10 w-full min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-3 py-0 text-sm ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
 				{value.map((tag) => (
 					<button
 						key={tag}
@@ -252,14 +252,14 @@ export function TagInput({
 							inputRef.current?.focus();
 							setOpen(false);
 						}}
-						className="inline-flex min-h-10 max-w-full items-center gap-2 bg-primary px-3 py-1 text-left text-sm font-medium text-primary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+						className="my-1 inline-flex animate-in fade-in-0 zoom-in-95 duration-150 min-h-8 max-w-full items-center gap-2 rounded-full bg-primary px-3 py-1 text-left text-sm font-medium text-primary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
 						aria-label={`Remove ${tag}`}
 					>
 						<span className="min-w-0 wrap-anywhere">{tag}</span>
 						<X aria-hidden="true" className="size-4 shrink-0" />
 					</button>
 				))}
-				<div className="flex min-w-0 flex-[1_0_11rem] items-center gap-1.5">
+				<div className="flex min-w-0 flex-[1_1_11rem] items-center gap-1.5">
 					<Search aria-hidden="true" className="size-4 shrink-0" />
 					<input
 						ref={inputRef}
@@ -304,8 +304,10 @@ export function TagInput({
 								: undefined,
 					}}
 					className={cn(
-						"absolute z-20 w-full overflow-y-auto overscroll-contain rounded-md border border-foreground/40 bg-popover p-2 text-popover-foreground shadow-md touch-pan-y",
-						placement === "bottom" && "top-[calc(100%+0.25rem)]",
+						"absolute z-20 w-full overflow-y-auto overscroll-contain rounded-2xl border border-input bg-popover p-2 text-popover-foreground shadow-xl touch-pan-y animate-in fade-in-0 duration-150",
+						placement === "bottom"
+							? "top-[calc(100%+0.25rem)] slide-in-from-top-[4px]"
+							: "slide-in-from-bottom-[4px]",
 					)}
 				>
 					{quickPicks.length > 0 && (
@@ -341,7 +343,7 @@ export function TagInput({
 											commit(idx);
 										}}
 										className={cn(
-											"flex min-h-11 max-w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-foreground",
+											"flex min-h-10 max-w-full cursor-pointer rounded-full items-center gap-2 px-3 py-2 text-left transition-colors duration-100 text-sm focus-visible:outline-2 focus-visible:outline-foreground",
 											quick ? "border border-foreground/40 bg-muted" : "w-full",
 											"hover:bg-primary hover:text-primary-foreground",
 											(active || selected) &&

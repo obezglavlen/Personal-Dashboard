@@ -33,7 +33,7 @@ export function UserMenu({
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
-				<Button variant="ghost" className="relative h-9 w-9 rounded-full">
+				<Button variant="ghost" size="icon" className="relative h-9 w-9">
 					<Avatar className="h-9 w-9">
 						<AvatarFallback>
 							{name?.[0]?.toUpperCase() || email[0].toUpperCase()}
@@ -43,7 +43,7 @@ export function UserMenu({
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end">
 				<DropdownMenuLabel>
-					<div className="flex flex-col">
+					<div className="flex max-w-64 flex-col">
 						<span className="text-sm font-medium">{name || "User"}</span>
 						<span className="text-xs text-muted-foreground">{email}</span>
 					</div>

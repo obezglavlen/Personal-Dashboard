@@ -67,7 +67,7 @@ export function TaxSidebar() {
 	}
 
 	return (
-		<Card className="sticky top-6">
+		<Card className="xl:sticky xl:top-6 xl:max-h-[calc(100dvh-9rem)] xl:overflow-y-auto">
 			<CardHeader>
 				<CardTitle>Tax Types</CardTitle>
 			</CardHeader>
@@ -123,7 +123,7 @@ export function TaxSidebar() {
 						</Select>
 					</div>
 					<Button type="submit" size="sm" className="w-full">
-						<Plus className="mr-2 h-3 w-3" /> Add Tax
+						<Plus className="h-4 w-4" /> Add Tax
 					</Button>
 				</form>
 
@@ -134,7 +134,7 @@ export function TaxSidebar() {
 					{configs?.map((c) => (
 						<div
 							key={c.id}
-							className="flex items-center justify-between rounded-md border px-3 py-2"
+							className="flex items-center justify-between gap-2 rounded-md border px-3 py-2"
 						>
 							<div>
 								<p className="text-sm font-medium">{c.name}</p>

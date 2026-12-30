@@ -43,26 +43,26 @@ export function TotalNetWidget() {
 	if (earnings.isLoading || spending.isLoading) return <p>Loading total net…</p>;
 	return (
 		<Card>
-			<CardHeader className="flex flex-row items-center justify-between space-y-0">
+			<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 				<div>
 					<CardTitle>Total Net</CardTitle>
 					<CardDescription>Cumulative income minus expenses</CardDescription>
 				</div>
 				<Link
 					href="/reports"
-					className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+					className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
 				>
 					View report <ArrowRight className="h-3 w-3" />
 				</Link>
 			</CardHeader>
 			<CardContent className="space-y-4">
-				<p className={`text-3xl font-bold tabular-nums ${net < 0 ? "text-destructive" : ""}`}>
+				<p className={`text-2xl font-semibold tracking-tight tabular-nums xl:text-3xl ${net < 0 ? "text-destructive" : ""}`}>
 					{formatMoney(net, currency)}
 				</p>
 				<dl className="grid grid-cols-2 gap-3">
 					<div className="rounded-md border border-border p-3">
 						<dt className="text-xs text-muted-foreground">Income</dt>
-						<dd className="text-sm font-medium tabular-nums text-green-600 dark:text-green-500">
+						<dd className="text-sm font-medium tabular-nums text-green-400">
 							{displayTotal(
 								totalIncome,
 								currency,

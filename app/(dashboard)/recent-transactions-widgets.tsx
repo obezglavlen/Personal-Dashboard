@@ -53,14 +53,14 @@ function RecentTransactions<T extends Row>({
 
 	return (
 		<Card>
-			<CardHeader className="flex flex-row items-center justify-between space-y-0">
+			<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 				<div>
 					<CardTitle>{title}</CardTitle>
 					<CardDescription>{description}</CardDescription>
 				</div>
 				<Link
 					href={href}
-					className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+					className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
 				>
 					View all <ArrowRight className="h-3 w-3" />
 				</Link>
@@ -79,7 +79,7 @@ function RecentTransactions<T extends Row>({
 									<p className="truncate text-sm font-medium">{labelOf(row)}</p>
 									<p className="text-xs text-muted-foreground">{fmtDate(row.date)}</p>
 								</div>
-								<span className="shrink-0 text-sm font-medium tabular-nums">
+								<span className="max-w-[55%] text-right text-sm font-medium tabular-nums">
 									{row.amount != null ? formatMoney(row.amount, row.currency) : "—"}
 								</span>
 							</li>

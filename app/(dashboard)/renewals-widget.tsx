@@ -63,7 +63,7 @@ export function RenewalsWidget() {
 		return <p>Loading payments…</p>;
 	return (
 		<Card>
-			<CardHeader className="flex flex-row items-center justify-between space-y-0">
+			<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 				<div>
 					<CardTitle>Upcoming payments</CardTitle>
 					<CardDescription>Next {WINDOW_DAYS} days</CardDescription>
@@ -121,7 +121,7 @@ export function RenewalsWidget() {
 										</p>
 									</div>
 								</div>
-								<span className="shrink-0 text-sm font-medium tabular-nums">
+								<span className="max-w-[55%] text-right text-sm font-medium tabular-nums">
 									{formatMoney(r.sub.price ?? r.sub.amount ?? 0, r.sub.currency)}
 								</span>
 							</li>

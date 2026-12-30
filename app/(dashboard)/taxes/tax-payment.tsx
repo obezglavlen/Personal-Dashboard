@@ -70,7 +70,7 @@ export function TaxPayment({
 					<>
 						<Label htmlFor="existing-payment">Link an existing expense</Label>
 						<select
-							className="w-full rounded border bg-background p-2"
+							className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
 							id="existing-payment"
 							value={expenseId}
 							onChange={(e) => setExpenseId(e.target.value)}

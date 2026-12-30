@@ -133,7 +133,7 @@ export default async function DashboardPage() {
 	// arranges/toggles these nodes — it never re-fetches.
 	const slots: Record<string, ReactNode> = {
 		stats: (
-			<div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+			<div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
 				<StatCard
 					title="Bookmarks"
 					value={bookmarkCount}
@@ -190,14 +190,14 @@ export default async function DashboardPage() {
 		"upcoming-events": <UpcomingEventsWidget />,
 		"recent-bookmarks": (
 			<Card>
-				<CardHeader className="flex flex-row items-center justify-between space-y-0">
+				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 					<div>
 						<CardTitle>Recent Bookmarks</CardTitle>
 						<CardDescription>Your latest saved links</CardDescription>
 					</div>
 					<Link
 						href="/bookmarks"
-						className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+						className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
 					>
 						View all <ArrowRight className="h-3 w-3" />
 					</Link>
@@ -229,14 +229,14 @@ export default async function DashboardPage() {
 		),
 		"recent-tasks": (
 			<Card>
-				<CardHeader className="flex flex-row items-center justify-between space-y-0">
+				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 					<div>
 						<CardTitle>Recent Tasks</CardTitle>
 						<CardDescription>Your latest activity</CardDescription>
 					</div>
 					<Link
 						href="/tasks"
-						className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+						className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
 					>
 						View all <ArrowRight className="h-3 w-3" />
 					</Link>
@@ -249,7 +249,7 @@ export default async function DashboardPage() {
 							{recentTasks.map((task) => (
 								<li
 									key={task.id}
-									className="flex items-center justify-between rounded-md border border-border p-3"
+									className="flex items-center justify-between gap-2 rounded-md border border-border p-3"
 								>
 									<span className="text-sm font-medium">{task.title}</span>
 									<span className="rounded-full bg-muted px-2 py-0.5 text-xs capitalize text-muted-foreground">
@@ -267,10 +267,10 @@ export default async function DashboardPage() {
 	return (
 		<div className="space-y-6 sm:space-y-8">
 			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+				<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
 					Dashboard
 				</h1>
-				<p className="text-sm text-muted-foreground sm:text-base">
+				<p className="text-sm text-muted-foreground">
 					Welcome back, {session.user.name || "User"}.
 				</p>
 			</div>

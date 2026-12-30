@@ -31,14 +31,14 @@ export function NetWorthWidget() {
 
 	return (
 		<Card>
-			<CardHeader className="flex flex-row items-center justify-between space-y-0">
+			<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 				<div>
 					<CardTitle>Accounting</CardTitle>
 					<CardDescription>Net worth across {accounts.length} accounts</CardDescription>
 				</div>
 				<Link
 					href="/net-worth"
-					className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+					className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
 				>
 					View all <ArrowRight className="h-3 w-3" />
 				</Link>
@@ -53,7 +53,7 @@ export function NetWorthWidget() {
 						.
 					</p>
 				) : (
-					<p className={`text-3xl font-bold tabular-nums ${net < 0 ? "text-destructive" : ""}`}>
+					<p className={`text-2xl font-semibold tracking-tight tabular-nums xl:text-3xl ${net < 0 ? "text-destructive" : ""}`}>
 						{displayTotal(
 							net,
 							currency,
@@ -86,7 +86,7 @@ export function NetWorthWidget() {
 									</div>
 									<div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
 										<div
-											className={`h-full rounded-full ${done ? "bg-green-600 dark:bg-green-500" : "bg-primary"}`}
+											className={`h-full rounded-full transition-[width,background-color] duration-300 ease-out ${done ? "bg-green-600 dark:bg-green-500" : "bg-primary"}`}
 											style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
 										/>
 									</div>

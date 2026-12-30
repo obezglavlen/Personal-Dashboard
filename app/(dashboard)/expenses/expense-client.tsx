@@ -1,5 +1,6 @@
 "use client";
 
+import { TagChips } from "@/components/ui/tag-chips";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -158,20 +159,22 @@ export function ExpenseClient() {
 	if (isLoading) return <p>Loading expenses…</p>;
 	return (
 		<div className="space-y-4 sm:space-y-6">
-			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Expenses</h1>
-				<p className="text-sm text-muted-foreground sm:text-base">
-					Track spending by category. Tag each expense to group it.
-				</p>
-			</div>
-			<div className="flex justify-end">
-				<Button onClick={openCreate} className="w-full sm:w-auto">
-					<Plus className="mr-2 h-4 w-4" /> Create
-				</Button>
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+				<div className="flex flex-col gap-1">
+					<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Expenses</h1>
+					<p className="text-sm text-muted-foreground">
+						Track spending by category. Tag each expense to group it.
+					</p>
+				</div>
+				<div className="sm:shrink-0">
+					<Button onClick={openCreate} className="w-full sm:w-auto">
+						<Plus className="h-4 w-4" /> Create
+					</Button>
+				</div>
 			</div>
 
 			<Card>
-				<CardContent className="flex flex-col gap-3 pt-6 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4">
+				<CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4 sm:pt-6">
 					<div className="space-y-2 sm:w-48">
 						<Label htmlFor="exp-search">Search</Label>
 						<Input
@@ -198,11 +201,11 @@ export function ExpenseClient() {
 
 			{/* Selection total — appears only when ≥1 record selected */}
 			{selectedRecords.length > 0 && (
-				<Card className="border-primary/50 bg-primary/5">
-					<CardContent className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+				<Card className="animate-in fade-in-0 slide-in-from-top-[4px] border-primary/50 bg-primary/5">
+					<CardContent className="flex flex-col gap-2 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
 						<span className="text-sm font-medium">{selectedRecords.length} selected</span>
-						<div className="flex flex-wrap items-center gap-4">
-							<span className="text-base font-bold tabular-nums">
+						<div className="flex flex-wrap items-center gap-2">
+							<span className="text-base font-semibold tabular-nums">
 								Total:{" "}
 								{displayTotal(
 									selectedTotal,
@@ -216,7 +219,7 @@ export function ExpenseClient() {
 								onClick={() => removeSelected(selectedRecords.map((r) => r.id))}
 								disabled={deletingSelected}
 							>
-								<Trash2 className="mr-2 h-4 w-4" />
+								<Trash2 className="h-4 w-4" />
 								{deletingSelected ? "Deleting…" : "Delete selected"}
 							</Button>
 							<Button variant="ghost" size="sm" onClick={clearSelection} disabled={deletingSelected}>
@@ -229,81 +232,83 @@ export function ExpenseClient() {
 
 			{/* Desktop table */}
 			<Card className="hidden md:block">
-				<CardContent className="overflow-x-auto pt-6">
-					<table className="w-full text-sm">
-						<thead className="text-left text-xs text-muted-foreground">
-							<tr>
-								<th className="w-8 pb-2">
-									<Checkbox
-										checked={allPageSelected}
-										indeterminate={somePageSelected && !allPageSelected}
-										onChange={togglePage}
-										ariaLabel="Select all on page"
-									/>
-								</th>
-								<th className="pb-2">Date</th>
-								<th className="pb-2">Name</th>
-								<th className="pb-2 text-right">Amount</th>
-								<th className="pb-2 pl-4">Tags</th>
-								<th className="pb-2"></th>
-							</tr>
-						</thead>
-						<tbody>
-							{filtered.length === 0 && (
+				<CardContent className="pt-4 sm:pt-6">
+					<div className="overflow-x-auto">
+						<table className="w-full text-sm [&_td]:pr-3 [&_td:last-child]:pr-0 [&_tbody_tr:hover]:bg-white/[0.025]">
+							<thead className="text-left text-xs text-muted-foreground">
 								<tr>
-									<td colSpan={6} className="py-6 text-center text-muted-foreground">
-										No expenses. Use the Create button above.
-									</td>
-								</tr>
-							)}
-							{paged.map((r) => (
-								<tr key={r.id} className="border-t">
-									<td className="py-2">
+									<th className="w-8 pb-2">
 										<Checkbox
-											checked={selected.has(r.id)}
-											onChange={() => toggle(r.id)}
-											ariaLabel="Select expense"
+											checked={allPageSelected}
+											indeterminate={somePageSelected && !allPageSelected}
+											onChange={togglePage}
+											ariaLabel="Select all on page"
 										/>
-									</td>
-									<td className="py-2">{r.date.slice(0, 10)}</td>
-									<td className="py-2 font-medium">
-										<div>{r.name}</div>
-										{r.description && (
-											<div className="text-xs font-normal text-muted-foreground">
-												{r.description}
-											</div>
-										)}
-									</td>
-									<td className="py-2 text-right tabular-nums">
-										{formatMoney(r.amount, r.currency)}
-									</td>
-									<td className="py-2 pl-4">
-										<TagChips tags={r.tags} />
-									</td>
-									<td className="py-2 text-right">
-										<div className="flex justify-end gap-1">
-											<Button
-												variant="ghost"
-												size="icon"
-												onClick={() => openEdit(r)}
-												aria-label="Edit"
-											>
-												<Pencil className="h-3 w-3" />
-											</Button>
-											<Button
-												variant="ghost"
-												size="icon"
-												onClick={() => remove(r.id)}
-												aria-label="Delete"
-											>
-												<Trash2 className="h-3 w-3" />
-											</Button>
-										</div>
-									</td>
+									</th>
+									<th className="pb-2">Date</th>
+									<th className="pb-2">Name</th>
+									<th className="pb-2 pr-3 text-right">Amount</th>
+									<th className="pb-2 pl-4">Tags</th>
+									<th className="pb-2"></th>
 								</tr>
-							))}
-						</tbody>
-					</table>
+							</thead>
+							<tbody>
+								{filtered.length === 0 && (
+									<tr>
+										<td colSpan={6} className="py-6 text-center text-muted-foreground">
+											No expenses. Use the Create button above.
+										</td>
+									</tr>
+								)}
+								{paged.map((r) => (
+									<tr key={r.id} className="border-t">
+										<td className="py-2">
+											<Checkbox
+												checked={selected.has(r.id)}
+												onChange={() => toggle(r.id)}
+												ariaLabel="Select expense"
+											/>
+										</td>
+										<td className="whitespace-nowrap py-2">{r.date.slice(0, 10)}</td>
+										<td className="min-w-32 py-2 font-medium">
+											<div>{r.name}</div>
+											{r.description && (
+												<div className="text-xs font-normal text-muted-foreground">
+													{r.description}
+												</div>
+											)}
+										</td>
+										<td className="py-2 text-right font-medium whitespace-nowrap tabular-nums">
+											{formatMoney(r.amount, r.currency)}
+										</td>
+										<td className="min-w-28 py-2 pl-4">
+											{r.tags.length ? <TagChips tags={r.tags} /> : <span className="text-muted-foreground">—</span>}
+										</td>
+										<td className="py-2 text-right">
+											<div className="flex justify-end gap-1">
+												<Button
+													variant="ghost"
+													size="icon"
+													onClick={() => openEdit(r)}
+													aria-label="Edit"
+												>
+													<Pencil className="h-3 w-3" />
+												</Button>
+												<Button
+													variant="ghost"
+													size="icon"
+													onClick={() => remove(r.id)}
+													aria-label="Delete"
+												>
+													<Trash2 className="h-3 w-3" />
+												</Button>
+											</div>
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
 					{filtered.length > 0 && (
 						<Pagination
 							page={clampedPage}
@@ -422,19 +427,6 @@ function Checkbox({
 	);
 }
 
-function TagChips({ tags }: { tags: string[] }) {
-	if (tags.length === 0) return <span className="text-muted-foreground">—</span>;
-	return (
-		<div className="flex flex-wrap gap-1">
-			{tags.map((t) => (
-				<span key={t} className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-					{t}
-				</span>
-			))}
-		</div>
-	);
-}
-
 function Pagination({
 	page,
 	totalPages,
@@ -453,7 +445,7 @@ function Pagination({
 	const from = total === 0 ? 0 : page * pageSize + 1;
 	const to = Math.min(total, page * pageSize + pageSize);
 	return (
-		<div className="mt-4 flex flex-col gap-3 border-t pt-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+		<div className="mt-4 flex flex-col gap-3 border-t pt-4 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
 			<div className="flex items-center gap-2">
 				<span className="text-muted-foreground">Per page</span>
 				<Select value={String(pageSize)} onValueChange={(v) => onPageSizeChange(Number(v))}>
@@ -469,7 +461,7 @@ function Pagination({
 					</SelectContent>
 				</Select>
 			</div>
-			<div className="flex items-center gap-3">
+			<div className="flex flex-wrap items-center justify-between gap-3">
 				<span className="text-muted-foreground tabular-nums">
 					{from}–{to} of {total}
 				</span>

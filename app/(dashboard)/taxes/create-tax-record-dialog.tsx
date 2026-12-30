@@ -300,7 +300,7 @@ export function CreateTaxRecordDialog({
 						</Select>
 					</div>
 
-					<div className="grid grid-cols-2 gap-4">
+					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 						<div className="space-y-2">
 							<Label htmlFor="rec-month">Month</Label>
 							<Input
@@ -389,8 +389,8 @@ export function CreateTaxRecordDialog({
 							</div>
 						)}
 
-						<div className="grid grid-cols-3 gap-4">
-							<div className="col-span-2 space-y-2">
+						<div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+							<div className="space-y-2 sm:col-span-2">
 								<Label htmlFor="rec-amount">Amount</Label>
 								<Input
 									id="rec-amount"

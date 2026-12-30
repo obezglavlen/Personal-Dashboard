@@ -1,5 +1,6 @@
 "use client";
 
+import { TagChips } from "@/components/ui/tag-chips";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAllTags } from "@/lib/hooks/use-all-tags";
@@ -96,12 +97,12 @@ export function NoteClient() {
   return (
     <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Notes</h1>
-        <p className="text-sm text-muted-foreground sm:text-base">Jot down ideas, snippets, and todos.</p>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Notes</h1>
+        <p className="text-sm text-muted-foreground">Jot down ideas, snippets, and todos.</p>
       </div>
 
       <Card>
-        <CardContent className="flex flex-col gap-3 pt-6 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4">
+        <CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4 sm:pt-6">
           <div className="space-y-2 sm:flex-1 sm:min-w-48">
             <Label htmlFor="note-search">Search</Label>
             <div className="relative">
@@ -118,7 +119,7 @@ export function NoteClient() {
           <Dialog open={showForm} onOpenChange={setShowForm}>
             <DialogTrigger asChild>
               <Button onClick={startNew} className="sm:w-auto">
-                <Plus className="mr-2 h-4 w-4" /> New Note
+                <Plus className="h-4 w-4" /> New Note
               </Button>
             </DialogTrigger>
             <DialogContent>
@@ -215,16 +216,7 @@ export function NoteClient() {
               </CardContent>
               {note.tags.length > 0 && (
                 <CardContent className="mt-auto pt-0">
-                  <div className="flex flex-wrap gap-1">
-                    {note.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
+                  <TagChips tags={note.tags} />
                 </CardContent>
               )}
             </Card>

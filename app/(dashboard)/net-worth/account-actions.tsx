@@ -172,7 +172,7 @@ function AccountStatement({
 										</Button>
 									)}
 							</div>
-							<span className="shrink-0 tabular-nums">
+							<span className="max-w-[55%] text-right tabular-nums">
 								{formatMoney(Number(m.delta), account.currency)}
 							</span>
 						</div>
@@ -247,7 +247,7 @@ function TransferForm({ accounts, goals, refresh, close }: Props & { close: () =
 				<Label htmlFor="from">From</Label>
 				<select
 					id="from"
-					className="w-full rounded border bg-background p-2"
+					className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
 					value={from.id}
 					onChange={(e) => setFrom(accounts.find((a) => a.id === e.target.value)!)}
 				>
@@ -256,7 +256,7 @@ function TransferForm({ accounts, goals, refresh, close }: Props & { close: () =
 				<Label htmlFor="to">To</Label>
 				<select
 					id="to"
-					className="w-full rounded border bg-background p-2"
+					className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
 					value={to.id}
 					onChange={(e) => {
 						setTo(accounts.find((a) => a.id === e.target.value)!);
@@ -302,7 +302,7 @@ function TransferForm({ accounts, goals, refresh, close }: Props & { close: () =
 				<Label htmlFor="goal">Allocate to savings goal</Label>
 				<select
 					id="goal"
-					className="w-full rounded border bg-background p-2"
+					className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
 					value={goalId}
 					onChange={(e) => setGoal(e.target.value)}
 				>

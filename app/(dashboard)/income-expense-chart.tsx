@@ -17,6 +17,7 @@ import { TagInput } from "@/components/ui/tag-input";
 import { bucketKey, bucketLabel, projectForecast } from "@/lib/forecast";
 import { convertToBase, formatMoney } from "@/lib/format";
 import { useAllTags } from "@/lib/hooks/use-all-tags";
+import { useChartMotion } from "@/lib/hooks/use-chart-motion";
 import { useCurrency } from "@/lib/hooks/use-currency";
 import { useHistoricalRates } from "@/lib/hooks/use-historical-rates";
 import { useResource } from "@/lib/hooks/use-resource";
@@ -85,6 +86,7 @@ const PERIODS: { label: string; unit: "day" | "month"; count: number }[] = [
 import { chartWindow, isInRange, type DateRange } from "@/lib/reports/range";
 
 export function IncomeExpenseChart({ range }: { range?: DateRange }) {
+	const motion = useChartMotion();
 	const incomeResource = useResource<Income>("/api/income");
 	const income = incomeResource.items;
 	const expensesResource = useResource<Expense>("/api/expenses");
@@ -225,7 +227,7 @@ export function IncomeExpenseChart({ range }: { range?: DateRange }) {
 		return <p role="status">Chart unavailable · Missing exchange rates</p>;
 	return (
 		<Card>
-			<CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+			<CardHeader className="flex flex-col gap-3 space-y-0 xl:flex-row xl:items-center xl:justify-between">
 				<div>
 					<CardTitle>Income vs Expense</CardTitle>
 					<CardDescription>
@@ -235,7 +237,7 @@ export function IncomeExpenseChart({ range }: { range?: DateRange }) {
 					</CardDescription>
 				</div>
 				<div
-					className="flex flex-wrap gap-1"
+					className="flex flex-wrap gap-1 xl:shrink-0"
 					hidden={!!range}
 					style={{ display: range ? "none" : undefined }}
 				>
@@ -265,14 +267,14 @@ export function IncomeExpenseChart({ range }: { range?: DateRange }) {
 				<div className="h-72 w-full">
 					<ResponsiveContainer width="100%" height="100%">
 						<BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-							<CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+							<CartesianGrid strokeDasharray="3 3" className="stroke-border" />
 							<XAxis
 								dataKey="label"
-								tick={{ fontSize: 12 }}
+								tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
 								interval="preserveStartEnd"
 								minTickGap={16}
 							/>
-							<YAxis tick={{ fontSize: 12 }} width={56} />
+							<YAxis tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} width={56} />
 							<Tooltip
 								formatter={(v) => formatMoney(Number(v), currency)}
 								cursor={{ fill: "var(--foreground)", fillOpacity: 0.06 }}
@@ -298,8 +300,9 @@ export function IncomeExpenseChart({ range }: { range?: DateRange }) {
 							    shows the estimate stacked above the actual, and future
 							    periods show the estimate alone. Outlined faint fill marks
 							    them as estimates rather than recorded totals. */}
-							<Bar dataKey="income" name="Income" stackId="inc" fill="#22c55e" />
+							<Bar {...motion} dataKey="income" name="Income" stackId="inc" fill="#22c55e" />
 							<Bar
+								{...motion}
 								dataKey="incomeF"
 								name="Income (est.)"
 								stackId="inc"
@@ -310,8 +313,9 @@ export function IncomeExpenseChart({ range }: { range?: DateRange }) {
 								strokeDasharray="4 2"
 								radius={[2, 2, 0, 0]}
 							/>
-							<Bar dataKey="expense" name="Expense" stackId="exp" fill="#ef4444" />
+							<Bar {...motion} dataKey="expense" name="Expense" stackId="exp" fill="#ef4444" />
 							<Bar
+								{...motion}
 								dataKey="expenseF"
 								name="Expense (est.)"
 								stackId="exp"

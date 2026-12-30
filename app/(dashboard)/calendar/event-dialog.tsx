@@ -424,7 +424,7 @@ export function EventDialog({
 								disabled={busy}
 								onClick={onDeleteClick}
 							>
-								<Trash2 className="mr-2 h-4 w-4" /> Delete
+								<Trash2 className="h-4 w-4" /> Delete
 							</Button>
 						) : (
 							<span className="hidden sm:block" />

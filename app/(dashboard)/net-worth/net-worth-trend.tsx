@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatMoney } from "@/lib/format";
+import { useChartMotion } from "@/lib/hooks/use-chart-motion";
 import { useCurrency } from "@/lib/hooks/use-currency";
 import { useHistoricalRates } from "@/lib/hooks/use-historical-rates";
 import { useResource } from "@/lib/hooks/use-resource";
@@ -38,6 +39,7 @@ function label(iso: string, longRange: boolean): string {
 
 /** Net worth over time, each day converted at that day's exchange rate. */
 export function NetWorthTrend() {
+	const motion = useChartMotion();
 	const { items } = useResource<Snapshot>("/api/net-worth-snapshots");
 	const { currency } = useCurrency();
 	const { ratesForDate } = useHistoricalRates(currency);
@@ -70,12 +72,12 @@ export function NetWorthTrend() {
 
 	return (
 		<Card>
-			<CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+			<CardHeader className="flex flex-col gap-3 space-y-0 xl:flex-row xl:items-center xl:justify-between">
 				<div>
 					<CardTitle>Net worth over time</CardTitle>
 					<CardDescription>Daily snapshots, valued at each day's rate ({currency})</CardDescription>
 				</div>
-				<div className="flex flex-wrap gap-1">
+				<div className="flex flex-wrap gap-1 xl:shrink-0">
 					{RANGES.map((r, i) => (
 						<Button
 							key={r.label}
@@ -106,14 +108,14 @@ export function NetWorthTrend() {
 										<stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
 									</linearGradient>
 								</defs>
-								<CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+								<CartesianGrid strokeDasharray="3 3" className="stroke-border" />
 								<XAxis
 									dataKey="label"
-									tick={{ fontSize: 12 }}
+									tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
 									interval="preserveStartEnd"
 									minTickGap={24}
 								/>
-								<YAxis tick={{ fontSize: 12 }} width={56} />
+								<YAxis tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} width={56} />
 								<Tooltip
 									formatter={(v) => formatMoney(Number(v), currency)}
 									contentStyle={{
@@ -132,6 +134,7 @@ export function NetWorthTrend() {
 									itemStyle={{ color: "var(--popover-foreground)", padding: 0 }}
 								/>
 								<Area
+									{...motion}
 									type="monotone"
 									dataKey="value"
 									name="Net worth"

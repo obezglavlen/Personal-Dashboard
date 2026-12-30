@@ -39,11 +39,11 @@ function CopyButton({ value }: { value: string }) {
 		<Button onClick={copy} variant="secondary" size="sm" disabled={!value}>
 			{copied ? (
 				<>
-					<Check className="mr-2 h-4 w-4" /> Copied
+					<Check className="h-4 w-4 animate-in zoom-in-50 fade-in-0" /> Copied
 				</>
 			) : (
 				<>
-					<Copy className="mr-2 h-4 w-4" /> Copy
+					<Copy className="h-4 w-4" /> Copy
 				</>
 			)}
 		</Button>
@@ -74,8 +74,8 @@ export function ToolsClient() {
 	return (
 		<div className="space-y-4 sm:space-y-6">
 			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Tools</h1>
-				<p className="text-sm text-muted-foreground sm:text-base">
+				<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Tools</h1>
+				<p className="text-sm text-muted-foreground">
 					Quick developer utilities. Everything runs locally in your browser.
 				</p>
 			</div>
@@ -195,7 +195,7 @@ function JsonTool() {
 				placeholder='{"hello":"world"}'
 				className="resize-none font-mono text-sm"
 			/>
-			<div className="flex gap-2">
+			<div className="flex flex-wrap gap-2">
 				<Button size="sm" onClick={() => run(true)} disabled={!input}>
 					Format
 				</Button>
@@ -261,7 +261,7 @@ function Base64Tool() {
 					className="resize-none font-mono text-sm"
 				/>
 			</div>
-			<div className="flex gap-2">
+			<div className="flex flex-wrap gap-2">
 				<Button size="sm" onClick={encode} disabled={!text}>
 					Encode ↓
 				</Button>
@@ -454,7 +454,7 @@ function TimestampTool() {
 					placeholder="2023-11-14T22:13:20.000Z"
 					className="font-mono"
 				/>
-				<div className="flex gap-2">
+				<div className="flex flex-wrap gap-2">
 					<Button size="sm" onClick={fromIso} disabled={!iso}>
 						ISO → Epoch
 					</Button>
@@ -665,7 +665,7 @@ function UrlTool() {
 					className="resize-none font-mono text-sm"
 				/>
 			</div>
-			<div className="flex gap-2">
+			<div className="flex flex-wrap gap-2">
 				<Button size="sm" onClick={encode} disabled={!raw}>
 					Encode ↓
 				</Button>

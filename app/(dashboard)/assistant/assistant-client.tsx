@@ -93,7 +93,8 @@ export function AssistantClient() {
 
 	// Keep the latest message in view as tokens stream in.
 	useEffect(() => {
-		endRef.current?.scrollIntoView({ behavior: "smooth" });
+		const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		endRef.current?.scrollIntoView({ behavior: reduced ? "instant" : "smooth" });
 	}, [messages]);
 
 	function submit(text: string) {
@@ -104,19 +105,19 @@ export function AssistantClient() {
 	}
 
 	return (
-		<div className="flex h-[calc(100dvh-8rem)] flex-col gap-4">
+		<div className="flex h-[calc(100dvh-8rem)] min-h-96 flex-col gap-4 lg:h-full">
 			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+				<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
 					Assistant
 				</h1>
-				<p className="text-sm text-muted-foreground sm:text-base">
+				<p className="text-sm text-muted-foreground">
 					Ask about your finances, tasks, and notes — answered from your own
 					data.
 				</p>
 			</div>
 
 			<Card className="flex min-h-0 flex-1 flex-col">
-				<CardContent className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pt-6">
+				<CardContent className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pt-4 sm:pt-6">
 					{messages.length === 0 ? (
 						<div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
 							<Bot className="h-10 w-10 text-muted-foreground" />
@@ -202,7 +203,7 @@ function Message({
 }) {
 	const isUser = message.role === "user";
 	return (
-		<div className={cn("flex gap-3", isUser && "flex-row-reverse")}>
+		<div className={cn("flex gap-3 animate-in fade-in-0 slide-in-from-bottom-[4px]", isUser && "flex-row-reverse")}>
 			<div
 				className={cn(
 					"flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
@@ -215,7 +216,7 @@ function Message({
 			</div>
 			<div
 				className={cn(
-					"flex max-w-[80%] flex-col gap-2",
+					"flex min-w-0 max-w-[80%] flex-col gap-2",
 					isUser && "items-end",
 				)}
 			>
@@ -368,7 +369,7 @@ function WriteToolPart({
 				<p className="font-medium text-foreground">
 					{summarizeWrite(part.input) || `New ${label}`}
 				</p>
-				<div className="flex gap-2">
+				<div className="flex flex-wrap gap-2">
 					<Button type="button" size="sm" onClick={() => onApproval(id, true)}>
 						<Check className="h-4 w-4" />
 						Confirm

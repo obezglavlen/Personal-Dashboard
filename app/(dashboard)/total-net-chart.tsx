@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { convertToBase, formatMoney } from "@/lib/format";
+import { useChartMotion } from "@/lib/hooks/use-chart-motion";
 import { useCurrency } from "@/lib/hooks/use-currency";
 import { useHistoricalRates } from "@/lib/hooks/use-historical-rates";
 import { useResource } from "@/lib/hooks/use-resource";
@@ -49,6 +50,7 @@ const PERIODS: { label: string; unit: "day" | "month"; count: number }[] = [
 import { chartWindow, isInRange, type DateRange } from "@/lib/reports/range";
 
 export function TotalNetChart({ range }: { range?: DateRange }) {
+	const motion = useChartMotion();
 	const { items: income } = useResource<Income>("/api/income");
 	const { items: expenses } = useResource<Expense>("/api/expenses");
 	const { currency } = useCurrency();
@@ -103,7 +105,7 @@ export function TotalNetChart({ range }: { range?: DateRange }) {
 
 	return (
 		<Card>
-			<CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+			<CardHeader className="flex flex-col gap-3 space-y-0 xl:flex-row xl:items-center xl:justify-between">
 				<div>
 					<CardTitle>Total net</CardTitle>
 					<CardDescription>
@@ -111,7 +113,7 @@ export function TotalNetChart({ range }: { range?: DateRange }) {
 					</CardDescription>
 				</div>
 				<div
-					className="flex flex-wrap gap-1"
+					className="flex flex-wrap gap-1 xl:shrink-0"
 					hidden={!!range}
 					style={{ display: range ? "none" : undefined }}
 				>
@@ -136,14 +138,14 @@ export function TotalNetChart({ range }: { range?: DateRange }) {
 					<div className="h-72 w-full">
 						<ResponsiveContainer width="100%" height="100%">
 							<LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-								<CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+								<CartesianGrid strokeDasharray="3 3" className="stroke-border" />
 								<XAxis
 									dataKey="label"
-									tick={{ fontSize: 12 }}
+									tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
 									interval="preserveStartEnd"
 									minTickGap={16}
 								/>
-								<YAxis tick={{ fontSize: 12 }} width={56} />
+								<YAxis tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} width={56} />
 								<Tooltip
 									formatter={(v) => formatMoney(Number(v), currency)}
 									contentStyle={{
@@ -164,6 +166,7 @@ export function TotalNetChart({ range }: { range?: DateRange }) {
 								/>
 								<Legend wrapperStyle={{ fontSize: 12 }} />
 								<Line
+									{...motion}
 									type="monotone"
 									dataKey="income"
 									name="Income (cumulative)"
@@ -172,6 +175,7 @@ export function TotalNetChart({ range }: { range?: DateRange }) {
 									dot={false}
 								/>
 								<Line
+									{...motion}
 									type="monotone"
 									dataKey="expense"
 									name="Expenses (cumulative)"

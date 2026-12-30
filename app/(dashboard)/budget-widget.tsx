@@ -56,14 +56,14 @@ export function BudgetWidget() {
 	if (loadingBudgets || loadingExpenses) return <p>Loading limits…</p>;
 	return (
 		<Card>
-			<CardHeader className="flex flex-row items-center justify-between space-y-0">
+			<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 				<div>
 					<CardTitle>Limits</CardTitle>
 					<CardDescription>This month&apos;s spending caps</CardDescription>
 				</div>
 				<Link
 					href="/budgets"
-					className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+					className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
 				>
 					View all <ArrowRight className="h-3 w-3" />
 				</Link>
@@ -99,7 +99,7 @@ export function BudgetWidget() {
 								) : (
 									<div className="h-2 w-full overflow-hidden rounded-full bg-muted">
 										<div
-											className={`h-full rounded-full transition-all ${progress.over ? "bg-destructive" : "bg-primary"}`}
+											className={`h-full rounded-full transition-[width,background-color] duration-300 ease-out ${progress.over ? "bg-destructive" : "bg-primary"}`}
 											style={{ width: `${Math.min(100, Math.max(0, progress.pct))}%` }}
 										/>
 									</div>

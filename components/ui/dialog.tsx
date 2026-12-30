@@ -58,19 +58,15 @@ const DialogContent = React.forwardRef<
 			<DialogPrimitive.Content
 				ref={ref}
 				className={cn(
-					// Mobile: full-width sheet pinned to the bottom (sheet-from-bottom feel);
-					// max-h capped so it doesn't cover the whole screen and content scrolls.
-					// Desktop (sm+): centered modal as before.
-					"fixed left-1/2 top-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 border bg-background p-6 shadow-lg duration-200",
+					"fixed left-1/2 top-1/2 z-50 grid grid-cols-1 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 border bg-card p-4 sm:p-6 shadow-lg duration-200 ease-out",
 					// pb uses max() so desktop keeps the 1.5rem padding while mobile
 					// extends it past the safe-area inset (pb-safe alone is 0 on desktop
 					// and would leave the footer button flush against the edge).
-					"max-h-[90vh] overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))]",
+					"max-h-[90dvh] overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))]",
 					"data-[state=open]:animate-in data-[state=closed]:animate-out",
 					"data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-					"data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
-					"data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%]",
-					"data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%]",
+					"data-[state=open]:zoom-in-[0.98] data-[state=closed]:zoom-out-[0.98]",
+					"data-[state=open]:slide-in-from-bottom-[8px] data-[state=closed]:slide-out-to-bottom-[4px]",
 					"rounded-2xl",
 					className,
 				)}
@@ -106,7 +102,7 @@ const DialogContent = React.forwardRef<
 				}}
 			>
 				{children}
-				<DialogPrimitive.Close data-dialog-close className="absolute right-3 top-3 z-30 flex h-10 w-10 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
+				<DialogPrimitive.Close data-dialog-close className="absolute right-3 top-3 z-30 flex h-10 w-10 items-center justify-center rounded-full opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
 					<X className="h-4 w-4" />
 					<span className="sr-only">Close</span>
 				</DialogPrimitive.Close>
@@ -122,7 +118,7 @@ const DialogHeader = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
 	<div
 		className={cn(
-			"flex flex-col space-y-1.5 pr-6 text-center sm:text-left",
+			"flex flex-col space-y-1.5 pr-10 text-left",
 			className,
 		)}
 		{...props}
@@ -136,7 +132,7 @@ const DialogFooter = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
 	<div
 		className={cn(
-			"flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+			"flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end",
 			className,
 		)}
 		{...props}
@@ -151,7 +147,7 @@ const DialogTitle = React.forwardRef<
 	<DialogPrimitive.Title
 		ref={ref}
 		className={cn(
-			"text-lg font-semibold leading-none tracking-tight",
+			"text-lg font-semibold leading-snug tracking-tight",
 			className,
 		)}
 		{...props}

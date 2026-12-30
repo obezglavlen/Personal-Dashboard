@@ -56,7 +56,7 @@ export function DueTasksWidget() {
 
 	return (
 		<Card>
-			<CardHeader className="flex flex-row items-center justify-between space-y-0">
+			<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 				<div>
 					<CardTitle>Due Soon</CardTitle>
 					<CardDescription>
@@ -65,7 +65,7 @@ export function DueTasksWidget() {
 				</div>
 				<Link
 					href="/tasks"
-					className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+					className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
 				>
 					View all <ArrowRight className="h-3 w-3" />
 				</Link>

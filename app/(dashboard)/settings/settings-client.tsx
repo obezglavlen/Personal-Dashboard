@@ -200,8 +200,8 @@ export function SettingsClient() {
 	return (
 		<div className="space-y-4 sm:space-y-6">
 			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Settings</h1>
-				<p className="text-sm text-muted-foreground sm:text-base">
+				<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Settings</h1>
+				<p className="text-sm text-muted-foreground">
 					Manage your account and security.
 				</p>
 			</div>
@@ -286,7 +286,7 @@ export function SettingsClient() {
 							Imported subscriptions start paused; tax record dates become the first day of their
 							month.
 						</p>
-						<div className="flex flex-wrap gap-2">
+						<div className="flex flex-wrap gap-2 [&_button]:max-w-full">
 							<Button asChild>
 								<a href="/api/export?version=2">
 									<Download className="h-4 w-4" />
@@ -441,7 +441,7 @@ export function SettingsClient() {
 									A limit is flagged in the digest once spending reaches this percent of its cap.
 								</p>
 							</div>
-							<div className="flex flex-wrap gap-2">
+							<div className="flex flex-wrap gap-2 [&_button]:max-w-full">
 								<Button type="submit" disabled={savingNotif}>
 									{savingNotif ? "Saving…" : "Save"}
 								</Button>

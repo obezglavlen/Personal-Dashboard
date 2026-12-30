@@ -177,8 +177,8 @@ export function ReportsClient() {
 	return (
 		<div className="space-y-4 sm:space-y-6">
 			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Reports</h1>
-				<p className="text-sm text-muted-foreground sm:text-base">
+				<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Reports</h1>
+				<p className="text-sm text-muted-foreground">
 					{rangeLabel} · {currency}.{" "}
 					{hasSnapshots
 						? "Rates before the first snapshot are estimates."
@@ -243,7 +243,7 @@ export function ReportsClient() {
 					<p>Expenses · {originalTotals(expenses.filter(inPeriod))}</p>
 				</div>
 			)}
-			<details className="rounded-lg border p-4">
+			<details className="glass-panel rounded-2xl border p-4">
 				<summary className="cursor-pointer font-medium">Transactions in this period</summary>
 				{[
 					...incomeItems.map((r) => ({ ...r, label: r.description ?? "Income", type: "Income" })),
@@ -315,15 +315,15 @@ function SummaryCard({
 }) {
 	const color =
 		tone === "positive"
-			? "text-green-600 dark:text-green-500"
+			? "text-green-400"
 			: tone === "negative"
 				? "text-destructive"
 				: "";
 	return (
 		<Card>
-			<CardContent className="pt-6">
+			<CardContent className="pt-4 sm:pt-6">
 				<p className="text-xs text-muted-foreground sm:text-sm">{label}</p>
-				<p className={`text-2xl font-bold tabular-nums sm:text-3xl ${color}`}>
+				<p className={`text-2xl font-semibold tracking-tight tabular-nums xl:text-3xl ${color}`}>
 					{formatMoney(value, currency)}
 				</p>
 			</CardContent>
@@ -393,7 +393,7 @@ function CategoryPie({
 								<span className="max-w-full truncate text-xs text-muted-foreground">
 									{active?.name ?? "Total"}
 								</span>
-								<span className="max-w-full break-words text-lg font-bold tabular-nums leading-tight">
+								<span className="max-w-full text-sm font-semibold tabular-nums leading-tight">
 									{formatMoney(active?.value ?? total, currency)}
 								</span>
 							</div>
@@ -407,10 +407,10 @@ function CategoryPie({
 										onClick={() =>
 											setHighlight(active === entry ? null : entry.name)
 										}
-										className="flex w-full items-center gap-3 py-2 text-left hover:bg-muted aria-pressed:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+										className="flex w-full items-center gap-3 py-2 text-left transition-colors hover:bg-muted aria-pressed:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
 									>
 										<span
-											className="h-2.5 w-2.5 shrink-0"
+											className="size-2.5 shrink-0 rounded-full"
 											style={{
 												background: CHART_COLORS[i % CHART_COLORS.length],
 											}}
@@ -419,7 +419,7 @@ function CategoryPie({
 										<span className="min-w-0 flex-1 break-words">
 											{entry.name}
 										</span>
-										<span className="shrink-0 text-right tabular-nums">
+										<span className="max-w-[55%] text-right tabular-nums">
 											<span className="block">
 												{formatMoney(entry.value, currency)}
 											</span>

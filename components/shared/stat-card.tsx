@@ -11,16 +11,16 @@ interface StatCardProps {
 
 export function StatCard({ title, value, icon: Icon, description, trend }: StatCardProps) {
   return (
-    <Card className="transition-colors hover:bg-accent/40">
+    <Card>
       <CardContent className="flex flex-col gap-3 p-4 sm:p-6">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 text-sm font-medium text-muted-foreground">{title}</p>
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+          <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary sm:size-9">
             <Icon className="h-4 w-4" />
           </div>
         </div>
         <div className="min-w-0">
-          <p className="break-words text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">
+          <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
             {value}
           </p>
           {(trend || description) && (

@@ -100,8 +100,8 @@ export function NetWorthClient() {
 	return (
 		<div className="space-y-4 sm:space-y-6">
 			<div className="flex flex-col gap-1">
-				<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Accounting</h1>
-				<p className="text-sm text-muted-foreground sm:text-base">
+				<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Accounting</h1>
+				<p className="text-sm text-muted-foreground">
 					Track account balances and savings goals. Amounts in {currency}.
 				</p>
 			</div>
@@ -109,10 +109,10 @@ export function NetWorthClient() {
 			{/* Summary */}
 			<div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
 				<Card>
-					<CardContent className="pt-6">
+					<CardContent className="pt-4 sm:pt-6">
 						<p className="text-xs text-muted-foreground sm:text-sm">Net worth</p>
 						<p
-							className={`text-2xl font-bold tabular-nums sm:text-3xl ${netWorth < 0 ? "text-destructive" : ""}`}
+							className={`text-2xl font-semibold tracking-tight tabular-nums xl:text-3xl ${netWorth < 0 ? "text-destructive" : ""}`}
 						>
 							{displayTotal(
 								netWorth,
@@ -123,9 +123,9 @@ export function NetWorthClient() {
 					</CardContent>
 				</Card>
 				<Card>
-					<CardContent className="pt-6">
+					<CardContent className="pt-4 sm:pt-6">
 						<p className="text-xs text-muted-foreground sm:text-sm">Assets</p>
-						<p className="text-2xl font-bold tabular-nums text-green-600 dark:text-green-500 sm:text-3xl">
+						<p className="text-2xl font-semibold tracking-tight tabular-nums text-green-400 xl:text-3xl">
 							{displayTotal(
 								assets,
 								currency,
@@ -137,9 +137,9 @@ export function NetWorthClient() {
 					</CardContent>
 				</Card>
 				<Card>
-					<CardContent className="pt-6">
+					<CardContent className="pt-4 sm:pt-6">
 						<p className="text-xs text-muted-foreground sm:text-sm">Liabilities</p>
-						<p className="text-2xl font-bold tabular-nums text-destructive sm:text-3xl">
+						<p className="text-2xl font-semibold tracking-tight tabular-nums text-destructive xl:text-3xl">
 							{displayTotal(
 								liabilities,
 								currency,
@@ -165,7 +165,7 @@ export function NetWorthClient() {
 
 			{/* Accounts */}
 			<section className="space-y-3">
-				<div className="flex items-center justify-between">
+				<div className="flex flex-wrap items-center justify-between gap-2">
 					<h2 className="text-lg font-semibold">Accounts</h2>
 					<Button
 						size="sm"
@@ -174,7 +174,7 @@ export function NetWorthClient() {
 							setAcctOpen(true);
 						}}
 					>
-						<Plus className="mr-2 h-4 w-4" /> Add account
+						<Plus className="h-4 w-4" /> Add account
 					</Button>
 				</div>
 				{accounts.items.length === 0 ? (
@@ -184,16 +184,16 @@ export function NetWorthClient() {
 						</CardContent>
 					</Card>
 				) : (
-					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
 						{accounts.items.map((a) => (
 							<Card key={a.id}>
-								<CardContent className="flex items-start justify-between gap-2 pt-6">
+								<CardContent className="flex items-start justify-between gap-2 pt-4 sm:pt-6">
 									<div className="min-w-0">
-										<div className="flex items-center gap-2">
+										<div className="flex flex-wrap items-center gap-2">
 											<Wallet className="h-4 w-4 shrink-0 text-muted-foreground" />
 											<p className="truncate text-sm font-semibold">{a.name}</p>
 											{a.isDefault && (
-												<span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">
+												<span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground">
 													Default
 												</span>
 											)}
@@ -235,7 +235,7 @@ export function NetWorthClient() {
 
 			{/* Goals */}
 			<section className="space-y-3">
-				<div className="flex items-center justify-between">
+				<div className="flex flex-wrap items-center justify-between gap-2">
 					<h2 className="text-lg font-semibold">Savings goals</h2>
 					<Button
 						size="sm"
@@ -244,7 +244,7 @@ export function NetWorthClient() {
 							setGoalOpen(true);
 						}}
 					>
-						<Plus className="mr-2 h-4 w-4" /> Add goal
+						<Plus className="h-4 w-4" /> Add goal
 					</Button>
 				</div>
 				{goals.items.length === 0 ? (
@@ -254,13 +254,13 @@ export function NetWorthClient() {
 						</CardContent>
 					</Card>
 				) : (
-					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
 						{goals.items.map((g) => {
 							const pct = g.target > 0 ? (g.current / g.target) * 100 : 0;
 							const done = g.current >= g.target;
 							return (
 								<Card key={g.id}>
-									<CardContent className="space-y-2 pt-6">
+									<CardContent className="space-y-2 pt-4 sm:pt-6">
 										<div className="flex items-start justify-between gap-2">
 											<p className="truncate text-sm font-semibold">{g.name}</p>
 											<div className="flex shrink-0 gap-1">
@@ -287,11 +287,11 @@ export function NetWorthClient() {
 										</div>
 										<div className="h-2 w-full overflow-hidden rounded-full bg-muted">
 											<div
-												className={`h-full rounded-full transition-all ${done ? "bg-green-600 dark:bg-green-500" : "bg-primary"}`}
+												className={`h-full rounded-full transition-[width,background-color] duration-300 ease-out ${done ? "bg-green-600 dark:bg-green-500" : "bg-primary"}`}
 												style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
 											/>
 										</div>
-										<div className="flex items-center justify-between text-sm tabular-nums">
+										<div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums">
 											<span>{formatMoney(g.current, g.currency)}</span>
 											<span className="text-muted-foreground">
 												/ {formatMoney(g.target, g.currency)}
@@ -395,7 +395,7 @@ function AccountDialog({
 							placeholder="e.g. Main checking"
 						/>
 					</div>
-					<div className="grid grid-cols-2 gap-4">
+					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 						<div className="space-y-2">
 							<Label htmlFor="acct-type">Type</Label>
 							<Select value={type} onValueChange={setType}>
@@ -542,7 +542,7 @@ function GoalDialog({
 							placeholder="e.g. Emergency fund"
 						/>
 					</div>
-					<div className="grid grid-cols-2 gap-4">
+					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 						<div className="space-y-2">
 							<Label htmlFor="goal-target">Target</Label>
 							<Input
@@ -584,7 +584,7 @@ function GoalDialog({
 					</div>
 					<Label htmlFor="goal-account">Savings account</Label>
 					<select
-						className="w-full rounded border bg-background p-2"
+						className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
 						id="goal-account"
 						value={accountId}
 						onChange={(e) => {

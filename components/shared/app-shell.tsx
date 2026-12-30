@@ -38,19 +38,19 @@ export function AppShell({ headerRight, children, navOrder }: AppShellProps) {
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col text-foreground lg:h-screen lg:flex-row lg:overflow-hidden">
+    <div className="flex min-h-dvh flex-col text-foreground lg:h-dvh lg:flex-row lg:overflow-hidden">
       <Sidebar
         mobileOpen={mobileOpen}
         onMobileClose={() => setMobileOpen(false)}
         initialNavOrder={navOrder}
       />
 
-      <div className="flex flex-1 flex-col lg:overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col lg:overflow-hidden">
         {/* min-h (not fixed h): pt-safe adds env(safe-area-inset-top) padding,
             and with border-box a fixed height would cap the box so the padding
             can't push content below the iOS status bar / Dynamic Island. A
             min-height lets the header grow by the inset instead. */}
-        <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 glass-panel border-b px-4 pt-safe lg:mx-6 lg:mt-4 lg:min-h-14 lg:rounded-full lg:border lg:px-3">
+        <header className="dashboard-header sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 glass-panel border-b px-4 pt-safe lg:mx-6 lg:mt-4 lg:min-h-14 lg:rounded-full lg:border lg:px-3">
           <div className="flex items-center gap-2 lg:hidden">
             <Button
               variant="ghost"
@@ -84,8 +84,7 @@ export function AppShell({ headerRight, children, navOrder }: AppShellProps) {
 
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
 
-
-        <main className="flex-1 overflow-y-auto px-4 pt-4 pb-[max(env(safe-area-inset-bottom),2rem)] sm:px-6 sm:pt-6 sm:pb-[max(env(safe-area-inset-bottom),2.5rem)]">
+        <main className="dashboard-content min-w-0 flex-1 overflow-y-auto px-4 pt-4 pb-[max(env(safe-area-inset-bottom),2rem)] sm:px-6 sm:pt-6 sm:pb-[max(env(safe-area-inset-bottom),2.5rem)]">
           {children}
         </main>
       </div>

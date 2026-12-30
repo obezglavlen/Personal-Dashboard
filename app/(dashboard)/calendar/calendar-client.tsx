@@ -152,7 +152,7 @@ export function CalendarClient() {
 				<li key={row.key}>
 					<a
 						href={row.href}
-						className="block truncate rounded bg-muted px-1 py-1 text-xs underline"
+						className="block truncate rounded-full bg-muted px-1 py-1 text-xs underline"
 						onClick={(e) => e.stopPropagation()}
 					>
 						{row.title}
@@ -182,20 +182,20 @@ export function CalendarClient() {
 		<div className="space-y-4 sm:space-y-6">
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 				<div className="flex flex-col gap-1">
-					<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Calendar</h1>
-					<p className="text-sm text-muted-foreground sm:text-base">
+					<h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Calendar</h1>
+					<p className="text-sm text-muted-foreground">
 						Your events, reminders and recurring plans.
 					</p>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
-					<div className="inline-flex rounded-md border border-border p-0.5">
+					<div className="inline-flex rounded-full border border-border p-0.5">
 						{(["month", "agenda"] as const).map((v) => (
 							<button
 								key={v}
 								type="button"
 								onClick={() => setView(v)}
 								className={cn(
-									"rounded px-3 py-1 text-sm font-medium capitalize transition-colors",
+									"min-h-9 rounded-full px-3 py-1 text-sm font-medium capitalize transition-colors",
 									view === v
 										? "bg-primary text-primary-foreground"
 										: "text-muted-foreground hover:text-foreground",
@@ -205,8 +205,8 @@ export function CalendarClient() {
 							</button>
 						))}
 					</div>
-					<Button size="sm" onClick={() => openCreate()}>
-						<Plus className="mr-2 h-4 w-4" /> New event
+					<Button onClick={() => openCreate()}>
+						<Plus className="h-4 w-4" /> New event
 					</Button>
 				</div>
 			</div>
@@ -214,7 +214,7 @@ export function CalendarClient() {
 			{view === "month" ? (
 				<Card>
 					<CardContent className="p-3 sm:p-4">
-						<div className="mb-3 flex items-center justify-between">
+						<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
 							<h2 className="text-lg font-semibold">{monthLabel}</h2>
 							<div className="flex items-center gap-1">
 								<Button
@@ -254,7 +254,7 @@ export function CalendarClient() {
 							))}
 						</div>
 
-						<div className="grid grid-cols-7 gap-1">
+						<div key={monthLabel} className="grid grid-cols-7 gap-1 animate-in fade-in-0">
 							{grid.cells.map((cell) => {
 								const k = keyOf(cell);
 								const items = byDay.get(k) ?? [];
@@ -277,7 +277,7 @@ export function CalendarClient() {
 											}
 										}}
 										className={cn(
-											"flex min-h-20 cursor-pointer flex-col gap-1 rounded-md border border-transparent p-1 text-left hover:border-border sm:min-h-24",
+											"flex min-h-20 cursor-pointer flex-col gap-1 rounded-md border border-transparent p-0.5 sm:p-1 text-left transition-colors hover:border-border sm:min-h-24",
 											inMonth ? "bg-muted/30" : "bg-transparent text-muted-foreground/50",
 										)}
 									>
@@ -299,7 +299,7 @@ export function CalendarClient() {
 														e.stopPropagation();
 														openEdit(o);
 													}}
-													className="truncate rounded bg-primary/15 px-1 py-0.5 text-left text-[11px] leading-tight text-foreground hover:bg-primary/25"
+													className="truncate rounded-full bg-primary/15 px-1 py-0.5 text-left text-[11px] leading-tight text-foreground hover:bg-primary/25"
 												>
 													{!o.allDay && (
 														<span className="tabular-nums text-muted-foreground">

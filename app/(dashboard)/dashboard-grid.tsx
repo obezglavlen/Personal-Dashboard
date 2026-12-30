@@ -157,7 +157,7 @@ export function DashboardGrid({
 		<div className="space-y-6 sm:space-y-8">
 			<div className="flex justify-end">
 				{editing ? (
-					<div className="flex gap-2">
+					<div className="flex flex-wrap justify-end gap-2">
 						<Button
 							variant="ghost"
 							size="sm"
@@ -189,7 +189,7 @@ export function DashboardGrid({
 					onDragEnd={handleDragEnd}
 				>
 					<SortableContext items={order} strategy={verticalListSortingStrategy}>
-						<div className="space-y-2">
+						<div className="space-y-2 animate-in fade-in-0 slide-in-from-top-[4px]">
 							{order.map((id) => (
 								<SortableRow
 									key={id}
