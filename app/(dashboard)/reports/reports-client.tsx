@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { Cell, Pie, PieChart, Tooltip } from "recharts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -51,7 +51,15 @@ const CHART_COLORS = [
 	"var(--chart-3)",
 	"var(--chart-4)",
 	"var(--chart-5)",
+	"#47d9ba",
+	"#ef87ce",
+	"#8dcaff",
 ];
+
+const percentage = new Intl.NumberFormat(undefined, {
+	style: "percent",
+	maximumFractionDigits: 1,
+});
 
 const TOOLTIP_STYLE = {
 	background: "var(--popover)",
@@ -334,33 +342,44 @@ function CategoryPie({
 	data: { name: string; value: number }[];
 	currency: string;
 }) {
+	const [highlight, setHighlight] = useState<string | null>(null);
+	const active = data.find((entry) => entry.name === highlight);
+	const total = data.reduce((sum, row) => sum + row.value, 0);
 	return (
 		<Card>
 			<CardHeader>
 				<CardTitle>{title}</CardTitle>
 				<CardDescription>{description}</CardDescription>
 			</CardHeader>
-			<CardContent>
+			<CardContent className="@container">
 				{data.some((row) => !Number.isFinite(row.value)) ? (
 					<p>Missing exchange rates</p>
 				) : data.length === 0 ? (
-					<p className="py-12 text-center text-sm text-muted-foreground">No data yet.</p>
+					<p className="py-12 text-center text-sm text-muted-foreground">
+						No data yet.
+					</p>
 				) : (
-					<div className="h-72 w-full">
-						<ResponsiveContainer width="100%" height="100%">
-							<PieChart>
+					<div className="flex flex-col items-center gap-6 @md:flex-row @md:items-start">
+						<div className="relative h-52 w-52 shrink-0">
+							<PieChart width={208} height={208}>
 								<Pie
 									data={data}
+									isAnimationActive={false}
 									dataKey="value"
 									nameKey="name"
 									cx="50%"
 									cy="50%"
-									outerRadius="80%"
-									label={(e) => e.name}
-									labelLine={false}
+									innerRadius="68%"
+									outerRadius="94%"
+									stroke="var(--card)"
+									strokeWidth={1}
 								>
 									{data.map((entry, i) => (
-										<Cell key={entry.name} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+										<Cell
+											key={entry.name}
+											fill={CHART_COLORS[i % CHART_COLORS.length]}
+											opacity={active && active !== entry ? 0.3 : 1}
+										/>
 									))}
 								</Pie>
 								<Tooltip
@@ -368,9 +387,52 @@ function CategoryPie({
 									contentStyle={TOOLTIP_STYLE}
 									itemStyle={{ color: "var(--popover-foreground)" }}
 								/>
-								<Legend wrapperStyle={{ fontSize: 12 }} />
 							</PieChart>
-						</ResponsiveContainer>
+
+							<div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-10 text-center">
+								<span className="max-w-full truncate text-xs text-muted-foreground">
+									{active?.name ?? "Total"}
+								</span>
+								<span className="max-w-full break-words text-lg font-bold tabular-nums leading-tight">
+									{formatMoney(active?.value ?? total, currency)}
+								</span>
+							</div>
+						</div>
+						<ul className="w-full min-w-0 divide-y divide-border text-sm">
+							{data.map((entry, i) => (
+								<li key={entry.name}>
+									<button
+										type="button"
+										aria-pressed={active === entry}
+										onClick={() =>
+											setHighlight(active === entry ? null : entry.name)
+										}
+										className="flex w-full items-center gap-3 py-2 text-left hover:bg-muted aria-pressed:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+									>
+										<span
+											className="h-2.5 w-2.5 shrink-0"
+											style={{
+												background: CHART_COLORS[i % CHART_COLORS.length],
+											}}
+											aria-hidden="true"
+										/>
+										<span className="min-w-0 flex-1 break-words">
+											{entry.name}
+										</span>
+										<span className="shrink-0 text-right tabular-nums">
+											<span className="block">
+												{formatMoney(entry.value, currency)}
+											</span>
+											<span className="text-xs text-muted-foreground">
+												{total > 0
+													? percentage.format(entry.value / total)
+													: "—"}
+											</span>
+										</span>
+									</button>
+								</li>
+							))}
+						</ul>
 					</div>
 				)}
 			</CardContent>

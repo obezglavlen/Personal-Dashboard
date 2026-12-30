@@ -117,7 +117,7 @@ function AccountStatement({
 				onSubmit={(e) => {
 					e.preventDefault();
 					void save(() =>
-						apiPatch("/api/accounts/" + account.id, { balance, expectedBalance: account.balance }),
+						apiPatch("/api/accounts/" + account.id, { balance, expectedBalance: account.balance, expectedCurrency: account.currency }),
 					);
 				}}
 			>

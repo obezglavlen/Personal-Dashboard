@@ -15,6 +15,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { useRates } from "@/lib/hooks/use-rates";
+import { useBulkDelete } from "@/lib/hooks/use-bulk-delete";
 import { useCurrency } from "@/lib/hooks/use-currency";
 import { displayTotal, convertToBase, formatMoney } from "@/lib/format";
 import { useResource } from "@/lib/hooks/use-resource";
@@ -42,6 +43,7 @@ export function IncomeClient() {
 	}, []);
 	const [mode, setMode] = useState<Mode>({ kind: "create" });
 	const [selected, setSelected] = useState<Set<string>>(new Set());
+	const { deletingSelected, removeSelected } = useBulkDelete("/api/income", "income records", mutate, setSelected);
 	const [pageSize, setPageSize] = useState(10);
 	const [page, setPage] = useState(0);
 
@@ -70,22 +72,22 @@ export function IncomeClient() {
 
 	// Total + count are computed over filtered rows only, so records hidden
 	// by a filter never sneak into the sum even if still selected.
-	const selectedCount = useMemo(
-		() => filtered.filter((r) => selected.has(r.id)).length,
+	const selectedRecords = useMemo(
+		() => filtered.filter((r) => selected.has(r.id)),
 		[filtered, selected],
 	);
 	const { currency } = useCurrency();
 	const { rates } = useRates(currency);
 	const selectedTotal = useMemo(
 		() =>
-			filtered.reduce(
+			selectedRecords.reduce(
 				(sum, r) =>
-					selected.has(r.id) && r.amount != null
+					r.amount != null
 						? sum + convertToBase(r.amount, r.currency ?? currency, currency, rates)
 						: sum,
 				0,
 			),
-		[filtered, selected, currency, rates],
+		[selectedRecords, currency, rates],
 	);
 
 	function toggle(id: string) {
@@ -168,20 +170,29 @@ export function IncomeClient() {
 			</Card>
 
 			{/* Selection total — appears only when ≥1 record selected */}
-			{selectedCount > 0 && (
+			{selectedRecords.length > 0 && (
 				<Card className="border-primary/50 bg-primary/5">
 					<CardContent className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-						<span className="text-sm font-medium">{selectedCount} selected</span>
-						<div className="flex items-center gap-4">
+						<span className="text-sm font-medium">{selectedRecords.length} selected</span>
+						<div className="flex flex-wrap items-center gap-4">
 							<span className="text-base font-bold tabular-nums">
 								Total:{" "}
 								{displayTotal(
 									selectedTotal,
 									currency,
-									filtered.filter((r) => selected.has(r.id)),
+									selectedRecords,
 								)}
 							</span>
-							<Button variant="ghost" size="sm" onClick={clearSelection}>
+							<Button
+								variant="destructive"
+								size="sm"
+								onClick={() => removeSelected(selectedRecords.map((r) => r.id))}
+								disabled={deletingSelected}
+							>
+								<Trash2 className="mr-2 h-4 w-4" />
+								{deletingSelected ? "Deleting…" : "Delete selected"}
+							</Button>
+							<Button variant="ghost" size="sm" onClick={clearSelection} disabled={deletingSelected}>
 								Clear
 							</Button>
 						</div>

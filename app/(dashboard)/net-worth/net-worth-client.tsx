@@ -360,7 +360,8 @@ function AccountDialog({
 		const body = {
 			name,
 			type,
-			...(edit ? {} : { balance }),
+			balance,
+			...(edit ? { expectedBalance: edit.balance, expectedCurrency: edit.currency } : {}),
 			currency,
 			isDefault,
 		};
@@ -412,7 +413,7 @@ function AccountDialog({
 						</div>
 						<div className="space-y-2">
 							<Label htmlFor="acct-currency">Currency</Label>
-							<Select value={currency} onValueChange={setCurrency} disabled={!!edit}>
+							<Select value={currency} onValueChange={setCurrency}>
 								<SelectTrigger id="acct-currency">
 									<SelectValue />
 								</SelectTrigger>
@@ -430,7 +431,6 @@ function AccountDialog({
 						<Label htmlFor="acct-balance">{edit ? "Current balance" : "Opening balance"}</Label>
 						<Input
 							id="acct-balance"
-							disabled={!!edit}
 							type="number"
 							step="0.01"
 							required
@@ -439,6 +439,11 @@ function AccountDialog({
 							placeholder="Negative for loans / credit"
 						/>
 					</div>
+					{edit && (
+						<p className="text-xs text-muted-foreground">
+							Changing currency corrects the denomination without converting amounts. Linked goals use the new currency too. Balance changes are recorded in the statement.
+						</p>
+					)}
 					<div className="space-y-1">
 						<label htmlFor="acct-default" className="flex items-center gap-2 text-sm">
 							<input

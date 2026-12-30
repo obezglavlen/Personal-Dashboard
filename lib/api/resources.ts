@@ -337,20 +337,35 @@ export const accountHandlers = {
 	async update(req: Request, ctx: ItemContext) {
 		const userId = await requireUserId();
 		const { id } = await ctx.params;
-		const { balance, expectedBalance, ...data } = await parseBody(
+		const { balance, expectedBalance, expectedCurrency, ...data } = await parseBody(
 			req,
-			accountSchema.partial().extend({ expectedBalance: accountSchema.shape.balance.optional() }),
+			accountSchema.partial().extend({
+				expectedBalance: accountSchema.shape.balance.optional(),
+				expectedCurrency: accountSchema.shape.currency,
+			}),
 		);
 		const row = await financeTransaction(userId, async (tx) => {
 			const current = await ownedAccount(tx, userId, id);
-			if (expectedBalance !== undefined && expectedBalance !== Number(current.balance)) {
+			if (
+				(expectedBalance !== undefined && expectedBalance !== Number(current.balance)) ||
+				(expectedCurrency !== undefined && expectedCurrency !== current.currency)
+			) {
 				throw new ApiError(
 					409,
-					"Balance changed. Reopen the statement and check the latest balance.",
+					"Account balance or currency changed. Reopen the account and check the latest values.",
 				);
 			}
 			if (data.currency && data.currency !== current.currency) {
-				throw new ApiError(409, "An account with an opening balance has a fixed currency.");
+				// A currency edit corrects the denomination of existing account amounts;
+				// it does not convert them. Linked allocations use the same denomination.
+				await tx.accountMovement.updateMany({
+					where: { userId, accountId: id, kind: { in: ["opening", "reconciliation"] } },
+					data: { currency: data.currency },
+				});
+				await tx.goal.updateMany({
+					where: { userId, accountId: id },
+					data: { currency: data.currency },
+				});
 			}
 			if (data.isDefault)
 				await tx.financialAccount.updateMany({
@@ -362,7 +377,7 @@ export const accountHandlers = {
 					kind: "reconciliation",
 					label: "Reconciled balance",
 					date: new Date(),
-					currency: current.currency,
+					currency: data.currency ?? current.currency,
 					amount: balance,
 				});
 			return tx.financialAccount.update({ where: { userId, id }, data });
