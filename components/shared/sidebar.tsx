@@ -137,7 +137,7 @@ export function Sidebar({
   return (
     <>
       {/* Desktop rail (>= lg). On mobile it's hidden; the drawer handles it. */}
-      <aside className="hidden lg:flex h-screen w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+      <aside className="glass-panel hidden lg:my-4 lg:ml-4 lg:flex rounded-2xl w-64 shrink-0 flex-col border text-sidebar-foreground">
         {nav}
       </aside>
 
@@ -164,7 +164,7 @@ export function Sidebar({
             }}
           >
             {/* Mobile drawer panel */}
-            <aside className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-xl duration-200 ease-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-left-full data-[state=closed]:slide-out-to-left-full lg:hidden">
+            <aside className="glass-panel rounded-r-2xl fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border text-sidebar-foreground shadow-xl duration-200 ease-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-left-full data-[state=closed]:slide-out-to-left-full lg:hidden">
               <DialogPrimitive.Title className="sr-only">Navigation</DialogPrimitive.Title>
               <DialogPrimitive.Close asChild>
                 <button
@@ -216,7 +216,7 @@ function NavBody({
           both the desktop rail and the mobile drawer since both render NavBody. */}
       <div className="flex min-h-16 items-center border-b border-sidebar-border px-6 pt-safe">
         <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
+          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/45%)]">
             <LayoutDashboard className="h-4 w-4" />
           </div>
           <span className="text-base font-semibold tracking-tight">Dashboard</span>
@@ -252,9 +252,9 @@ function NavBody({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                  "flex items-center gap-3 rounded-full px-3 py-2 text-sm font-medium transition-colors",
                   isActive
-                    ? "bg-sidebar-primary text-sidebar-primary-foreground"
+                    ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/45%)]"
                     : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                 )}
               >

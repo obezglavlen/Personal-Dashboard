@@ -1,56 +1,53 @@
 @import "tailwindcss";
 
-/* 2077 theme by Evan Jacobs (tweakcn.com) — bold, brutalist, minimal.
-   Single dark theme using OKLCH color space. */
-
 :root {
   color-scheme: dark;
-  --background: oklch(0 0 0);
-  --foreground: oklch(1.0000 0 0);
+  --background: #0d111c;
+  --foreground: #f5f7ff;
 
-  --card: oklch(0 0 0);
-  --card-foreground: oklch(1.0000 0 0);
+  --card: #1c2333;
+  --card-foreground: #f5f7ff;
 
-  --popover: oklch(0 0 0);
-  --popover-foreground: oklch(1.0000 0 0);
+  --popover: #222a3c;
+  --popover-foreground: #f5f7ff;
 
-  --primary: oklch(0.6152 0.1657 26.9800);
-  --primary-foreground: oklch(0 0 0);
+  --primary: #ff927e;
+  --primary-foreground: #121723;
 
-  --secondary: oklch(0.6152 0.1657 26.9800);
-  --secondary-foreground: oklch(0 0 0);
+  --secondary: #303c53;
+  --secondary-foreground: #f5f7ff;
 
-  --muted: oklch(0.2246 0.0094 107.1335);
-  --muted-foreground: oklch(1.0000 0 0);
+  --muted: #283145;
+  --muted-foreground: #b7c2d6;
 
-  --accent: oklch(0.6152 0.1657 26.9800);
-  --accent-foreground: oklch(0 0 0);
+  --accent: #35415a;
+  --accent-foreground: #f5f7ff;
 
-  --destructive: oklch(0.6152 0.1657 26.9800);
-  --destructive-foreground: oklch(0 0 0);
+  --destructive: #ff7583;
+  --destructive-foreground: #121723;
 
-  --border: lab(15% 0 0);
-  --input: lab(15% 0 0);
-  --ring: oklch(0.6152 0.1657 26.9800);
+  --border: rgb(213 226 255 / 14%);
+  --input: rgb(213 226 255 / 28%);
+  --ring: #ff927e;
 
   --chart-1: oklch(0.7152 0.1485 58.8324);
   --chart-2: oklch(0.8299 0.1718 107.4066);
-  --chart-3: oklch(0.5798 0.1829 259.5141);
-  --chart-4: oklch(0.4962 0.2332 288.0574);
-  --chart-5: oklch(0.6152 0.1657 26.9800);
+  --chart-3: #82b7ff;
+  --chart-4: #b19aff;
+  --chart-5: #ff927e;
 
-  --sidebar: oklch(0 0 0);
-  --sidebar-foreground: oklch(1.0000 0 0);
-  --sidebar-primary: oklch(0.6152 0.1657 26.9800);
+  --sidebar: #191f30;
+  --sidebar-foreground: #f5f7ff;
+  --sidebar-primary: #ff927e;
   --sidebar-primary-foreground: oklch(0 0 0);
-  --sidebar-accent: oklch(0.6152 0.1657 26.9800);
-  --sidebar-accent-foreground: oklch(0 0 0);
-  --sidebar-border: oklch(0 0 0);
-  --sidebar-ring: oklch(0.6152 0.1657 26.9800);
+  --sidebar-accent: #35415a;
+  --sidebar-accent-foreground: #f5f7ff;
+  --sidebar-border: var(--border);
+  --sidebar-ring: #ff927e;
 
-  --radius: 0rem;
+  --radius: 0.875rem;
 
-  --shadow-color: oklch(0 0 0);
+  --shadow-color: #121723;
   --shadow-opacity: 0.1;
   --shadow-blur: 3px;
   --shadow-spread: 0px;
@@ -60,7 +57,7 @@
   --letter-spacing: 0em;
   --spacing: 0.25rem;
 
-  --font-sans: Chakra Petch, ui-sans-serif, sans-serif, system-ui;
+  --font-sans: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono: IBM Plex Mono, ui-monospace, monospace;
   --shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
@@ -113,10 +110,10 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  --font-sans: Chakra Petch, ui-sans-serif, sans-serif, system-ui;
+  --font-sans: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono: IBM Plex Mono, ui-monospace, monospace;
-  --radius: 0rem;
+  --radius: 0.875rem;
   --tracking-tighter: calc(var(--tracking-normal) - 0.05em);
   --tracking-tight: calc(var(--tracking-normal) - 0.025em);
   --tracking-wide: calc(var(--tracking-normal) + 0.025em);
@@ -152,6 +149,11 @@
 
   body {
     background-color: var(--background);
+    background-image:
+      radial-gradient(ellipse at 8% 4%, #354779 0%, transparent 52%),
+      radial-gradient(ellipse at 95% 85%, #273d50 0%, transparent 55%);
+    background-attachment: fixed;
+    background-repeat: no-repeat;
     color: var(--foreground);
     font-family: var(--font-sans), Arial, Helvetica, sans-serif;
     letter-spacing: var(--tracking-normal);
@@ -201,6 +203,32 @@
      rubber-banding, but keep vertical scrolling natural. */
   html {
     scrollbar-gutter: stable;
+  }
+}
+
+@layer components {
+  .glass-panel {
+    background-color: var(--card);
+    background-image: linear-gradient(125deg, rgb(255 255 255 / 7%), transparent 55%);
+    border-color: rgb(224 236 255 / 18%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 15%),
+      inset 0 -1px 0 rgb(255 255 255 / 4%),
+      0 12px 32px rgb(0 0 0 / 14%);
+  }
+
+  @supports (backdrop-filter: blur(1px)) {
+    .glass-panel {
+      background-color: rgb(22 29 45 / 68%);
+      backdrop-filter: blur(22px) saturate(145%);
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .glass-panel {
+      background-color: var(--card);
+      backdrop-filter: none;
+    }
   }
 }
 
