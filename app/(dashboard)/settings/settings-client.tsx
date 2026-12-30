@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiGet, apiPost, apiPut } from "@/lib/api-client";
+import { MonobankSettings } from "./monobank-settings";
 
 type SettingsData = {
 	name: string | null;
@@ -264,6 +265,7 @@ export function SettingsClient() {
 					</CardContent>
 				</Card>
 
+				<MonobankSettings />
 				<Card className="lg:col-span-2">
 					<CardHeader>
 						<CardTitle className="flex items-center gap-2">

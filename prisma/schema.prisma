@@ -40,6 +40,18 @@ model User {
   postings PostedOccurrence[]
   imports ImportedBundle[]
   reminders SentReminder[]
+  monobank MonobankLink?
+}
+
+model MonobankLink {
+  userId    String @id
+  bankId    String
+  cardLabel String
+  accountId String @unique
+  enabled   Boolean @default(false)
+  startAt   DateTime
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account   FinancialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
 }
 
 // Per-user tag catalog: the shared set of tags used for autocomplete across all
@@ -318,6 +330,7 @@ model FinancialAccount {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   expenses              Expense[]
+  monobank              MonobankLink?
   incomes               Income[]
   subscriptions         Subscription[]
   recurringTransactions RecurringTransaction[]

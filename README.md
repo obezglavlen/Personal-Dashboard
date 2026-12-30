@@ -65,6 +65,18 @@ pnpm db:seed
 pnpm dev
 ```
 
+## Monobank expense imports
+
+The [personal API](https://api.monobank.ua/docs/index.html) links one UAH card account to one UAH dashboard account. Settled purchases reduce the linked balance once, using the amount charged in UAH and the Kyiv calendar date.
+
+1. Apply the MonobankLink migration as part of deployment. Set `MONOBANK_TOKEN` on the server or in the ignored `.env.local` file for local development. Only the owner can manage the connection. Set `MONOBANK_OWNER_EMAIL` to the dashboard login email if it differs from `ADMIN_EMAIL` (default `admin@localhost.dev`).
+2. In **Settings → Monobank**, select **Test connection & load cards**. This reads the bank's account list and displays masked card numbers. Allow 60 seconds between tests. Choose a card and a dashboard account, then enable **Automatic expense imports**. The app stores IDs, so renaming the dashboard account preserves the link. The dashboard balance should already reflect earlier purchases.
+3. Turning the switch off pauses both webhooks and statement imports. The pairing stays saved. Enabling again starts a new import period from that moment. To change the pairing, turn the switch off and test the connection again.
+4. Set `CRON_SECRET` for daily reconciliation on Vercel at 04:00 UTC. On a private server, schedule `/api/cron/monobank` with the usual cron bearer token. For immediate imports, set `NEXTAUTH_URL` to the public HTTPS dashboard origin and set `MONOBANK_WEBHOOK_SECRET` to a fresh value from `openssl rand -hex 32`. After deployment run `npm run monobank -- register` with the same server settings. The command checks for an existing callback before registering. Keep the callback URL private.
+5. Run `npm run monobank -- preview` to check the eligible expense count and total without writing to the database. `npm run monobank -- sync` writes eligible expenses only while the switch is on. Allow at least 60 seconds between statement requests. Statement checks cover up to seven days from the latest activation.
+
+Pending charges wait for settlement. The importer skips credits, cash withdrawals and common transfer codes. Other transfers can appear as expenses, and refunds require manual adjustment. The statement check covers the newest 500 entries at most and reports `truncated: true` at that limit. Webhook retries and statement checks share the same transaction IDs, including after manual deletion.
+
 ## Deploy to Vercel (step by step)
 
 A complete, copy-paste guide. Follow it top to bottom — no prior Vercel knowledge needed.
@@ -144,10 +156,11 @@ This creates the selected admin login plus sample data. For an existing account,
 
 For timed Telegram alerts, configure a scheduler to call `POST /api/cron/reminders` every minute with the same bearer token. The four default daily/monthly jobs include a daily calendar preview. Timed reminders use occurrence IDs and start times to prevent duplicates. Monitor failed counts in reminder and posting responses, missing quotes in reports, and discrepancies between account balances and statement totals.
 
-`vercel.json` defines four cron jobs. They run automatically on Vercel **only if** you set `CRON_SECRET` — Vercel attaches it as the `Authorization: Bearer` header when it calls the cron URLs. Without `CRON_SECRET` these endpoints return `503` and nothing runs.
+`vercel.json` defines five cron jobs. They run automatically on Vercel **only if** you set `CRON_SECRET` — Vercel attaches it as the `Authorization: Bearer` header when it calls the cron URLs.
 
 | Schedule (UTC) | Endpoint | What it does |
 |---|---|---|
+| `0 4 * * *` — daily 04:00 | `/api/cron/monobank` | Check recent purchases when the monobank integration is configured. |
 | `0 5 * * *` — daily 05:00 | `/api/cron/capture-rates` | Snapshot the day's exchange rates so historical figures convert at the rate that was true then. |
 | `0 6 * * *` — daily 06:00 | `/api/cron/post-renewals` | Auto-post due subscription renewals **and** recurring transactions, then record a daily net-worth snapshot. |
 | `0 7 * * *` — daily 07:00 | `/api/cron/notify` | Send the daily Telegram digest (upcoming renewals, limits near/over cap, overdue tasks). Needs `TELEGRAM_BOT_TOKEN`. |
@@ -172,7 +185,7 @@ Legend: ✅ Required · ⚠️ Required for that feature only · ⬜ Optional
 | `ADMIN_EMAIL` | ⚠️ seeding | Email for the admin created by `pnpm db:seed` (or targeted by the reset script). | Defaults to `admin@localhost.dev`; set your own for production. | Your private admin email; supply alongside `ADMIN_PASSWORD` when seeding. |
 | `ADMIN_PASSWORD` | ⚠️ seeding / Docker Compose | Password for a *new* seed admin, at least 12 characters; reseeding does not reset existing accounts. | Seed and the local Docker stack refuse to start. | Generate a long random password and keep it private. |
 | `PGADMIN_PASSWORD` | ⚠️ local Docker Compose | Local pgAdmin login password (separate from the dashboard admin password). | Docker Compose refuses to start. | Generate another long random password. |
-| `CRON_SECRET` | ⚠️ crons | Guards `/api/cron/*`. Vercel Cron sends it as a Bearer token. | All four cron endpoints return `503`; scheduled jobs never run. | Generate one (see command below). |
+| `CRON_SECRET` | ⚠️ crons | Guards `/api/cron/*`. Vercel Cron sends it as a Bearer token. | Scheduled jobs require this secret. | Generate one (see command below). |
 | `TELEGRAM_BOT_TOKEN` | ⬜ | Sends the daily Telegram digest, the monthly spending insight, and the "Send test" button in Settings. | Those return `503`; rest of app is fine. | Create a bot via [@BotFather](https://t.me/BotFather). Each user links their chat id in Settings → Notifications. |
 | `OPENROUTER_API_KEY` | ⬜ | Powers the AI chat assistant and the monthly spending insight's narrative (via OpenRouter). | AI chat errors; the monthly insight falls back to a templated summary; rest of app is fine. | https://openrouter.ai/keys |
 | `CHAT_MODEL` | ⬜ | Model id for the AI chat. **Must support tool/function calling.** | Defaults to `deepseek/deepseek-chat`. | Any tool-calling model id from OpenRouter. |

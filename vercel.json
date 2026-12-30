@@ -3,6 +3,10 @@
 	"installCommand": "pnpm install",
 	"crons": [
 		{
+			"path": "/api/cron/monobank",
+			"schedule": "0 4 * * *"
+		},
+		{
 			"path": "/api/cron/capture-rates",
 			"schedule": "0 5 * * *"
 		},
