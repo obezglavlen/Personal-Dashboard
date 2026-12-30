@@ -190,7 +190,7 @@ export default async function DashboardPage() {
 		"upcoming-events": <UpcomingEventsWidget />,
 		"recent-bookmarks": (
 			<Card>
-				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+				<CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
 					<div>
 						<CardTitle>Recent Bookmarks</CardTitle>
 						<CardDescription>Your latest saved links</CardDescription>
@@ -229,7 +229,7 @@ export default async function DashboardPage() {
 		),
 		"recent-tasks": (
 			<Card>
-				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+				<CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
 					<div>
 						<CardTitle>Recent Tasks</CardTitle>
 						<CardDescription>Your latest activity</CardDescription>

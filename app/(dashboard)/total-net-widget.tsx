@@ -43,7 +43,7 @@ export function TotalNetWidget() {
 	if (earnings.isLoading || spending.isLoading) return <p>Loading total net…</p>;
 	return (
 		<Card>
-			<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+			<CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
 				<div>
 					<CardTitle>Total Net</CardTitle>
 					<CardDescription>Cumulative income minus expenses</CardDescription>

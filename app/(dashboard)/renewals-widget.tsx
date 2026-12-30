@@ -63,16 +63,16 @@ export function RenewalsWidget() {
 		return <p>Loading payments…</p>;
 	return (
 		<Card>
-			<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+			<CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
 				<div>
 					<CardTitle>Upcoming payments</CardTitle>
 					<CardDescription>Next {WINDOW_DAYS} days</CardDescription>
 				</div>
-				<div className="flex gap-2 text-sm">
-					<Link href="/subscriptions" className="underline">
+				<div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+					<Link href="/subscriptions" className="whitespace-nowrap underline">
 						Subscriptions
 					</Link>
-					<Link href="/recurring" className="underline">
+					<Link href="/recurring" className="whitespace-nowrap underline">
 						Recurring
 					</Link>
 				</div>

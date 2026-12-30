@@ -31,7 +31,7 @@ export function NetWorthWidget() {
 
 	return (
 		<Card>
-			<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+			<CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
 				<div>
 					<CardTitle>Accounting</CardTitle>
 					<CardDescription>Net worth across {accounts.length} accounts</CardDescription>

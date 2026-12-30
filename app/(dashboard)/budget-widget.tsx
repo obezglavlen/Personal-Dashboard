@@ -56,7 +56,7 @@ export function BudgetWidget() {
 	if (loadingBudgets || loadingExpenses) return <p>Loading limits…</p>;
 	return (
 		<Card>
-			<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+			<CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
 				<div>
 					<CardTitle>Limits</CardTitle>
 					<CardDescription>This month&apos;s spending caps</CardDescription>

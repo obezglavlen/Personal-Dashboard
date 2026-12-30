@@ -35,6 +35,15 @@ describe("mobile layout guards", () => {
 		}
 	});
 
+	it("lets dashboard card headings and payment links wrap as whole items", () => {
+		const css = read("app/globals.css");
+		const renewals = read("app/(dashboard)/renewals-widget.tsx");
+		expect(css).toContain("overflow-wrap: break-word;");
+		expect(renewals).toContain("flex flex-row flex-wrap items-center");
+		expect(renewals).toContain("flex flex-wrap gap-x-3 gap-y-1");
+		expect(renewals.match(/whitespace-nowrap underline/g)).toHaveLength(2);
+	});
+
 	it("stat cards use mobile-safe padding and value sizing", () => {
 		const html = renderToStaticMarkup(
 			createElement(StatCard, {

@@ -56,7 +56,7 @@ export function DueTasksWidget() {
 
 	return (
 		<Card>
-			<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+			<CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
 				<div>
 					<CardTitle>Due Soon</CardTitle>
 					<CardDescription>
