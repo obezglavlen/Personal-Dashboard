@@ -112,7 +112,7 @@ export function IncomeExpenseChart({ range }: { range?: DateRange }) {
 		if (expenses.some((e) => e.tags.includes(TAX_TAG))) {
 			set.add(TAX_TAG);
 		}
-		return [...set].sort((a, b) => a.localeCompare(b));
+		return [...set];
 	}, [catalog, expenses]);
 
 	const data = useMemo<Bucket[]>(() => {

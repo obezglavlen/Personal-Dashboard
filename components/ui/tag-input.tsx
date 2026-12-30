@@ -1,7 +1,8 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Check, Plus, Search, X } from "lucide-react";
 import * as React from "react";
+import { normalizeTags } from "@/lib/tags";
 import { cn } from "@/lib/utils";
 
 interface TagInputProps {
@@ -28,10 +29,10 @@ export function TagInput({
 	value,
 	onChange,
 	suggestions = [],
-	placeholder = "Add tag…",
+	allowCreate = true,
+	placeholder = allowCreate ? "Search or create…" : "Search tags…",
 	id,
 	ariaLabel = "Tags",
-	allowCreate = true,
 	className,
 }: TagInputProps) {
 	const [query, setQuery] = React.useState("");
@@ -39,32 +40,35 @@ export function TagInput({
 	const [activeIndex, setActiveIndex] = React.useState(-1);
 	const [placement, setPlacement] = React.useState<"top" | "bottom">("bottom");
 	const [availableHeight, setAvailableHeight] = React.useState(192);
+	const [aboveOffset, setAboveOffset] = React.useState(0);
 	const containerRef = React.useRef<HTMLDivElement>(null);
+	const inputRef = React.useRef<HTMLInputElement>(null);
 	const listRef = React.useRef<HTMLDivElement>(null);
 	const listId = React.useId();
 
 	const selectedSet = React.useMemo(() => new Set(value.map(norm)), [value]);
-	const filtered = React.useMemo(() => {
-		const q = norm(query);
-		return suggestions
-			.filter((s) => !selectedSet.has(norm(s)))
-			.filter((s) => (q ? norm(s).includes(q) : true))
-			.slice(0, 8);
-	}, [suggestions, selectedSet, query]);
+	const catalog = React.useMemo(
+		() => normalizeTags(suggestions),
+		[suggestions],
+	);
+	const search = norm(query);
+	const quickPicks = search ? [] : catalog.slice(0, 5);
+	const filtered = catalog
+		.slice(quickPicks.length)
+		.filter((tag) => !selectedSet.has(norm(tag)) && norm(tag).includes(search))
+		.sort((a, b) => a.localeCompare(b));
 
 	const canCreate =
 		allowCreate &&
 		query.trim().length > 0 &&
-		!selectedSet.has(norm(query)) &&
-		!suggestions.some((s) => norm(s) === norm(query));
+		!selectedSet.has(search) &&
+		!catalog.some((s) => norm(s) === search);
 
-	const options = React.useMemo<Option[]>(
-		() => [
-			...filtered.map((s) => ({ type: "tag" as const, value: s })),
-			...(canCreate ? [{ type: "create" as const, value: query.trim() }] : []),
-		],
-		[filtered, canCreate, query],
-	);
+	const options: Option[] = [
+		...quickPicks.map((value) => ({ type: "tag" as const, value })),
+		...filtered.map((value) => ({ type: "tag" as const, value })),
+		...(canCreate ? [{ type: "create" as const, value: query.trim() }] : []),
+	];
 
 	React.useEffect(() => {
 		setActiveIndex((i) => (i >= options.length ? -1 : i));
@@ -119,10 +123,29 @@ export function TagInput({
 				bounds?.bottom ?? window.innerHeight,
 				(viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight),
 			);
-			const above = Math.max(0, rect.top - top);
+			// Reserve the dialog close button's hit area when opening upward.
+			const close = dialog?.querySelector("[data-dialog-close]");
+			const closeBounds = close?.getBoundingClientRect();
+			const safeTop =
+				closeBounds &&
+				closeBounds.right > rect.left &&
+				closeBounds.left < rect.right
+					? Math.max(top, closeBounds.bottom)
+					: top;
+			// With many wrapped chips, the popup can cover the chips while
+			// keeping the search field and its keyboard focus visible.
+			const field = inputRef.current?.getBoundingClientRect();
+			const offset =
+				field && rect.top - safeTop < 108 && bottom - rect.bottom < 108
+					? Math.max(0, field.top - rect.top - 6)
+					: 0;
+			setAboveOffset(offset);
+			const above = Math.max(0, rect.top + offset - safeTop);
 			const below = Math.max(0, bottom - rect.bottom);
 			const side =
-				below >= Math.min(192, options.length * 40) || below >= above
+				below >=
+					Math.min(192, listRef.current?.scrollHeight || options.length * 40) ||
+				below >= above
 					? "bottom"
 					: "top";
 			setPlacement(side);
@@ -143,12 +166,20 @@ export function TagInput({
 		};
 	}, [showDropdown, options.length]);
 
+	// A wrapped selection can move the focused input below the dialog fold.
+	React.useLayoutEffect(() => {
+		const input = inputRef.current;
+		if (value.length && input && document.activeElement === input) {
+			input.scrollIntoView?.({ block: "nearest" });
+		}
+	}, [value.length]);
+
 	// Focus remains in the text field; keep its aria-activedescendant visibly
 	// inside the scroll box when keyboard navigation reaches lower suggestions.
 	React.useLayoutEffect(() => {
-		if (!showDropdown || activeIndex < 0) return;
+		if (!showDropdown || activeIndex < 0 || !availableHeight) return;
 		const list = listRef.current;
-		const option = list?.children[activeIndex] as HTMLElement | undefined;
+		const option = document.getElementById(`${listId}-opt-${activeIndex}`);
 		if (!list || !option) return;
 		if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop;
 		else if (
@@ -158,7 +189,7 @@ export function TagInput({
 			list.scrollTop =
 				option.offsetTop + option.offsetHeight - list.clientHeight;
 		}
-	}, [showDropdown, activeIndex]);
+	}, [showDropdown, activeIndex, listId, availableHeight]);
 
 	function addTag(tag: string) {
 		const t = tag.trim();
@@ -169,15 +200,21 @@ export function TagInput({
 	}
 
 	function removeTag(tag: string) {
-		onChange(value.filter((t) => t !== tag));
+		onChange(value.filter((t) => norm(t) !== norm(tag)));
 	}
 
 	function commit(index: number) {
 		const opt = options[index];
-		if (opt) addTag(opt.value);
+		if (!opt) return;
+		if (selectedSet.has(norm(opt.value))) {
+			removeTag(opt.value);
+			setActiveIndex(-1);
+			setOpen(false);
+		} else addTag(opt.value);
 	}
 
 	function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+		if (e.nativeEvent.isComposing) return;
 		if (e.key === "Tab") {
 			setOpen(false);
 		} else if (e.key === "ArrowDown") {
@@ -196,7 +233,8 @@ export function TagInput({
 			else if (query.trim()) {
 				if (filtered.length > 0 && !canCreate) addTag(filtered[0]);
 				else if (canCreate) addTag(query);
-			} else if (showDropdown) commit(0);
+			} else if (showDropdown)
+				commit(options.findIndex((opt) => !selectedSet.has(norm(opt.value))));
 		} else if (e.key === "Backspace" && !query && value.length > 0) {
 			removeTag(value[value.length - 1]);
 		}
@@ -204,47 +242,51 @@ export function TagInput({
 
 	return (
 		<div ref={containerRef} className={cn("relative min-w-0", className)}>
-			<div className="flex min-h-10 w-full min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1.5 text-sm ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+			<div className="flex min-h-11 w-full min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-foreground/40 bg-background px-2 py-1.5 text-sm ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
 				{value.map((tag) => (
-					<span
+					<button
 						key={tag}
-						className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground"
+						type="button"
+						onClick={() => {
+							removeTag(tag);
+							inputRef.current?.focus();
+							setOpen(false);
+						}}
+						className="inline-flex min-h-10 max-w-full items-center gap-2 bg-primary px-3 py-1 text-left text-sm font-medium text-primary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+						aria-label={`Remove ${tag}`}
 					>
-						<span className="truncate">{tag}</span>
-						<button
-							type="button"
-							onClick={() => removeTag(tag)}
-							className="-mr-0.5 shrink-0 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-							aria-label={`Remove ${tag}`}
-						>
-							<X className="h-3 w-3" />
-						</button>
-					</span>
+						<span className="min-w-0 wrap-anywhere">{tag}</span>
+						<X aria-hidden="true" className="size-4 shrink-0" />
+					</button>
 				))}
-				<input
-					id={id}
-					value={query}
-					role="combobox"
-					aria-label={ariaLabel}
-					aria-expanded={showDropdown}
-					aria-controls={showDropdown ? listId : undefined}
-					aria-autocomplete="list"
-					aria-activedescendant={
-						showDropdown && activeIndex >= 0
-							? `${listId}-opt-${activeIndex}`
-							: undefined
-					}
-					onChange={(e) => {
-						setQuery(e.target.value);
-						setOpen(true);
-						setActiveIndex(-1);
-					}}
-					onFocus={() => setOpen(true)}
-					onClick={() => setOpen(true)}
-					onKeyDown={onKeyDown}
-					placeholder={value.length === 0 ? placeholder : ""}
-					className="h-7 min-w-0 flex-[1_0_6rem] bg-transparent px-1 text-base placeholder:text-muted-foreground focus-visible:outline-none sm:text-sm"
-				/>
+				<div className="flex min-w-0 flex-[1_0_11rem] items-center gap-1.5">
+					<Search aria-hidden="true" className="size-4 shrink-0" />
+					<input
+						ref={inputRef}
+						id={id}
+						value={query}
+						role="combobox"
+						aria-label={ariaLabel}
+						aria-expanded={showDropdown}
+						aria-controls={showDropdown ? listId : undefined}
+						aria-autocomplete="list"
+						aria-activedescendant={
+							showDropdown && activeIndex >= 0
+								? `${listId}-opt-${activeIndex}`
+								: undefined
+						}
+						onChange={(e) => {
+							setQuery(e.target.value);
+							setOpen(true);
+							setActiveIndex(-1);
+						}}
+						onFocus={() => setOpen(true)}
+						onClick={() => setOpen(true)}
+						onKeyDown={onKeyDown}
+						placeholder={placeholder}
+						className="h-9 min-w-0 flex-1 bg-transparent px-1 text-base placeholder:text-foreground/70 focus-visible:outline-none sm:text-sm"
+					/>
+				</div>
 			</div>
 
 			{showDropdown && (
@@ -252,46 +294,78 @@ export function TagInput({
 					ref={listRef}
 					id={listId}
 					role="listbox"
-					style={{ maxHeight: availableHeight }}
+					aria-label={ariaLabel}
+					aria-multiselectable="true"
+					style={{
+						maxHeight: availableHeight,
+						bottom:
+							placement === "top"
+								? `calc(100% + 0.25rem - ${aboveOffset}px)`
+								: undefined,
+					}}
 					className={cn(
-						"absolute z-20 w-full overflow-y-auto overscroll-contain rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md touch-pan-y",
-						placement === "top"
-							? "bottom-[calc(100%+0.25rem)]"
-							: "top-[calc(100%+0.25rem)]",
+						"absolute z-20 w-full overflow-y-auto overscroll-contain rounded-md border border-foreground/40 bg-popover p-2 text-popover-foreground shadow-md touch-pan-y",
+						placement === "bottom" && "top-[calc(100%+0.25rem)]",
 					)}
 				>
-					{options.map((opt, idx) => {
-						const active = idx === activeIndex;
-						return (
-							<button
-								type="button"
-								tabIndex={-1}
-								key={`${opt.type}:${opt.value}`}
-								id={`${listId}-opt-${idx}`}
-								role="option"
-								aria-selected={active}
-								onMouseDown={(e) => e.preventDefault()}
-								onMouseEnter={() => setActiveIndex(idx)}
-								onClick={() => commit(idx)}
-								className={cn(
-									"flex min-h-10 w-full cursor-pointer items-center gap-1 rounded-sm px-2 py-2 text-left text-sm hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none",
-									active && "bg-accent text-accent-foreground",
-									opt.type === "create" && !active && "text-muted-foreground",
-								)}
-							>
-								{opt.type === "create" ? (
-									<>
-										Create{" "}
-										<span className="min-w-0 truncate font-medium text-foreground">
-											“{opt.value}”
+					{quickPicks.length > 0 && (
+						<div className="mb-2 text-xs font-medium text-foreground/75">
+							Quick picks
+						</div>
+					)}
+					<div className="flex flex-wrap gap-1.5">
+						{options.map((opt, idx) => {
+							const quick = idx < quickPicks.length;
+							const selected = selectedSet.has(norm(opt.value));
+							const active = idx === activeIndex;
+							return (
+								<React.Fragment key={`${opt.type}:${opt.value}`}>
+									{idx === quickPicks.length && quickPicks.length > 0 && (
+										<div className="mt-1 w-full border-t border-foreground/25 pt-2 text-xs font-medium text-foreground/75">
+											More tags
+										</div>
+									)}
+									<button
+										type="button"
+										tabIndex={-1}
+										key={`${opt.type}:${opt.value}`}
+										id={`${listId}-opt-${idx}`}
+										role="option"
+										aria-selected={selected}
+										onMouseDown={(e) => e.preventDefault()}
+										onPointerMove={(event) => {
+											if (event.pointerType === "mouse") setActiveIndex(idx);
+										}}
+										onClick={() => {
+											inputRef.current?.focus({ preventScroll: true });
+											commit(idx);
+										}}
+										className={cn(
+											"flex min-h-11 max-w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-foreground",
+											quick ? "border border-foreground/40 bg-muted" : "w-full",
+											"hover:bg-primary hover:text-primary-foreground",
+											(active || selected) &&
+												"bg-primary text-primary-foreground",
+											active &&
+												"outline-2 -outline-offset-2 outline-foreground",
+										)}
+									>
+										{opt.type === "create" && (
+											<Plus aria-hidden="true" className="size-4 shrink-0" />
+										)}
+										<span className="min-w-0 wrap-anywhere">
+											{opt.type === "create"
+												? `Create “${opt.value}”`
+												: opt.value}
 										</span>
-									</>
-								) : (
-									<span className="truncate">{opt.value}</span>
-								)}
-							</button>
-						);
-					})}
+										{selected && (
+											<Check aria-hidden="true" className="size-4 shrink-0" />
+										)}
+									</button>
+								</React.Fragment>
+							);
+						})}
+					</div>
 				</div>
 			)}
 		</div>

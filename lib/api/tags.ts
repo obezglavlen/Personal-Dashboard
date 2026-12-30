@@ -31,7 +31,32 @@ export async function syncTags(
 	});
 }
 
-export async function listTags(userId: string): Promise<string[]> {
+export async function listTags(userId: string, byUsage = false): Promise<string[]> {
+	if (byUsage) {
+		// Count each record once per tag, including older mixed-case tag names.
+		const rows = await prisma.$queryRaw<{ name: string }[]>`
+			WITH records AS (
+				SELECT tags FROM "Expense" WHERE "userId" = ${userId}
+				UNION ALL SELECT tags FROM "Budget" WHERE "userId" = ${userId}
+				UNION ALL SELECT tags FROM "Subscription" WHERE "userId" = ${userId}
+				UNION ALL SELECT tags FROM "RecurringTransaction" WHERE "userId" = ${userId}
+				UNION ALL SELECT tags FROM "CalendarEvent" WHERE "userId" = ${userId}
+				UNION ALL SELECT tags FROM "Note" WHERE "userId" = ${userId}
+			), usage AS (
+				SELECT key, count(*) AS total
+				FROM records CROSS JOIN LATERAL (
+					SELECT DISTINCT lower(tag) AS key FROM unnest(records.tags) AS tag
+				) AS names
+				GROUP BY key
+			)
+			SELECT t.name FROM "Tag" t
+			LEFT JOIN usage ON usage.key = lower(t.name)
+			WHERE t."userId" = ${userId}
+			ORDER BY usage.total DESC NULLS LAST, t.name ASC
+		`;
+		return normalizeTags(rows.map((row) => row.name));
+	}
+
 	const rows = await prisma.tag.findMany({
 		where: { userId },
 		select: { name: true },

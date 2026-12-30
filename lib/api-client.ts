@@ -51,7 +51,7 @@ async function send<T>(
 	if (
 		method !== "GET" &&
 		TAGGED_RESOURCES.test(url) &&
-		Array.isArray((data as { tags?: unknown } | undefined)?.tags)
+		(method === "DELETE" || Array.isArray((data as { tags?: unknown } | undefined)?.tags))
 	) {
 		// Revalidation failure must not turn a successful save into an error.
 		await mutate("/api/tags").catch(() => undefined);

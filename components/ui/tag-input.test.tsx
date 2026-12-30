@@ -79,6 +79,41 @@ describe("TagInput inside a modal", () => {
 		}
 	});
 
+	it("shows ranked quick picks, toggles selected tags and searches the full catalog", () => {
+		const onChange = vi.fn();
+		const suggestions = [
+			"Work",
+			"Food",
+			"Trips",
+			"Home",
+			"Books",
+			"Bikes",
+			"Cats",
+			"Dogs",
+			"Yoga",
+		];
+		render(
+			<TagInput
+				value={["work"]}
+				onChange={onChange}
+				suggestions={suggestions}
+			/>,
+		);
+		const field = screen.getByRole("combobox");
+		fireEvent.focus(field);
+		expect(screen.getByText("Quick picks")).toBeTruthy();
+		const selected = screen.getByRole("option", {
+			name: "Work",
+			selected: true,
+		});
+		fireEvent.click(selected);
+		expect(onChange).toHaveBeenCalledWith([]);
+		fireEvent.change(field, { target: { value: "yoga" } });
+		expect(screen.queryByText("Quick picks")).toBeNull();
+		fireEvent.keyDown(field, { key: "Enter" });
+		expect(onChange).toHaveBeenCalledWith(["work", "Yoga"]);
+	});
+
 	it("gives the combobox a name even when a form omits a label association", () => {
 		render(<TagDialog />);
 		expect(screen.getByRole("combobox", { name: "Tags" })).toBeTruthy();
