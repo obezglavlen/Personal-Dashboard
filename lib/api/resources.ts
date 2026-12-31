@@ -120,6 +120,7 @@ export const serializeExpense = (e: Row) => ({
 	currency: e.currency,
 	date: iso(e.date),
 	tags: e.tags,
+	monobankStatus: e.monobankStatus,
 	accountId: e.accountId,
 	accountAmount: numOrNull(e.accountAmount),
 	createdAt: iso(e.createdAt),

@@ -37,6 +37,7 @@ export type Expense = {
 	currency: string;
 	date: string;
 	tags: string[];
+	monobankStatus?: string | null;
 	createdAt: string;
 };
 

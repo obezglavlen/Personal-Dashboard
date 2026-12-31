@@ -101,7 +101,7 @@ export function MonobankSettings() {
 								</Label>
 								<p className="mt-1 text-sm text-muted-foreground">
 									{enabled
-										? "Importing settled purchases."
+										? "Importing purchases, including pending payments."
 										: "Only purchases made after you turn this on will import."}
 								</p>
 							</div>

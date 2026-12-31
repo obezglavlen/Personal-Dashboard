@@ -283,6 +283,8 @@ model Expense {
   currency    String   @default("USD")
   date        DateTime
   tags        String[]
+  monobankStatus String?
+  monobankDigest String?
   // Linked account plus the amount actually applied in that account's currency
   // (converted at save time). Both stay null for records created before the
   // link existed — edits never backfill a default.
@@ -296,6 +298,7 @@ model Expense {
   @@index([userId])
   @@index([userId, date])
   @@index([accountId])
+  @@unique([userId, monobankDigest])
 }
 
 model Budget {

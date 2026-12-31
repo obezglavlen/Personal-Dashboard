@@ -34,7 +34,11 @@ const db = vi.hoisted(() => {
 			update: vi.fn(),
 		},
 		tag: { findMany: async () => [], createMany: vi.fn() },
-		expense: { create: vi.fn(({ data }) => ({ ...data, id: "expense" })) },
+		expense: {
+			create: vi.fn(({ data }) => ({ ...data, id: "expense" })),
+			update: vi.fn(),
+			updateMany: vi.fn(),
+		},
 		accountMovement: { create: vi.fn() },
 		importedBundle: {
 			findMany: async () => [...receipts].map((digest) => ({ digest })),
@@ -90,7 +94,6 @@ it("posts a settled purchase once across webhook retries and statement reconcili
 			ctx,
 		);
 	expect((await GET(new Request("https://example.org"), ctx)).status).toBe(200);
-	await send({ ...purchase, hold: true });
 	await send(purchase, "other");
 	await send({ ...purchase, id: "transfer", mcc: 4829 });
 	await send({ ...purchase, id: "refund", amount: 12550 });
@@ -102,7 +105,14 @@ it("posts a settled purchase once across webhook retries and statement reconcili
 	});
 	expect(db.expense.create).not.toHaveBeenCalled();
 	expect(db.accountMovement.create).not.toHaveBeenCalled();
+	expect((await send({ ...purchase, hold: true })).status).toBe(200);
+	expect(db.expense.update).toHaveBeenCalledWith(expect.objectContaining({
+		data: expect.objectContaining({ monobankStatus: "pending" }),
+	}));
 	expect((await send(purchase)).status).toBe(200);
+	expect(db.expense.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+		data: { monobankStatus: "paid" },
+	}));
 	expect((await send(purchase)).status).toBe(200);
 	expect(await previewStatement(mapping)).toMatchObject({
 		newExpenses: 0,

@@ -271,7 +271,7 @@ export function ExpenseClient() {
 										</td>
 										<td className="whitespace-nowrap py-2">{r.date.slice(0, 10)}</td>
 										<td className="min-w-32 py-2 font-medium">
-											<div>{r.name}</div>
+											<div>{r.name} <PaymentStatus status={r.monobankStatus} /></div>
 											{r.description && (
 												<div className="text-xs font-normal text-muted-foreground">
 													{r.description}
@@ -343,6 +343,7 @@ export function ExpenseClient() {
 											ariaLabel="Select expense"
 										/>
 										<span className="text-sm font-semibold">{r.name}</span>
+										<PaymentStatus status={r.monobankStatus} />
 										<span className="text-xs text-muted-foreground">{r.date.slice(0, 10)}</span>
 									</div>
 									{r.description && (
@@ -398,6 +399,11 @@ export function ExpenseClient() {
 			/>
 		</div>
 	);
+}
+
+function PaymentStatus({ status }: { status?: string | null }) {
+	if (!status) return null;
+	return <span className={status === "pending" ? "text-xs text-amber-600" : "text-xs text-green-600"}>{status === "pending" ? "Pending" : "Paid"}</span>;
 }
 
 function Checkbox({

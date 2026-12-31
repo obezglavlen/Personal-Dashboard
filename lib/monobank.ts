@@ -75,10 +75,9 @@ const excludedCodes = new Set([
 const kyivDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Kyiv" });
 
 function eligible(transaction: z.infer<typeof item>, start: number) {
-	const { time, amount, hold, mcc, originalMcc } = transaction;
+	const { time, amount, mcc, originalMcc } = transaction;
 	return (
 		time * 1000 >= start &&
-		!hold &&
 		amount < 0 &&
 		!excludedCodes.has(mcc) &&
 		!excludedCodes.has(originalMcc ?? mcc)
@@ -117,17 +116,29 @@ export async function importPurchase(
 		const receipt = await tx.importedBundle.findUnique({
 			where: { userId_digest: { userId, digest } },
 		});
-		if (receipt) return false;
+		if (receipt) {
+			if (!transaction.hold) {
+				await tx.expense.updateMany({
+					where: { userId, monobankDigest: digest, monobankStatus: "pending", amount: -amount / 100 },
+					data: { monobankStatus: "paid" },
+				});
+			}
+			return false;
+		}
 		await tx.financialAccount.findFirstOrThrow({
 			where: { id: mapping.accountId, userId, currency: "UAH" },
 		});
-		await insertLedgerEntry(tx, "expense", userId, {
+		const expense = await insertLedgerEntry(tx, "expense", userId, {
 			accountId: mapping.accountId,
 			name: description.trim().slice(0, 120) || "Monobank purchase",
 			amount: -amount / 100,
 			currency: "UAH",
 			date: kyivDate.format(time * 1000),
 			tags: ["Monobank"],
+		});
+		await tx.expense.update({
+			where: { id: expense.id },
+			data: { monobankDigest: digest, monobankStatus: transaction.hold ? "pending" : "paid" },
 		});
 		await tx.importedBundle.create({ data: { userId, digest } });
 		return true;
@@ -136,7 +147,7 @@ export async function importPurchase(
 
 async function statement(bankId: string, start: number) {
 	const now = Math.floor(Date.now() / 1000);
-	const from = Math.max(Math.ceil(start / 1000), now - 7 * 86400);
+	const from = Math.max(Math.ceil(start / 1000), now - 31 * 86400);
 	if (from >= now) return [];
 	const entries = item
 		.array()
